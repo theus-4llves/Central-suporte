@@ -156,7 +156,7 @@ async function loadDashboard() {
 
   if (refreshTimer) clearInterval(refreshTimer);
   refreshTimer = setInterval(renderRequests, 12000);
-});
+}
 
 // COLUNAS DO PAINEL
 const boardColumns = [
