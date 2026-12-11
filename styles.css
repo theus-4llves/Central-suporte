@@ -10,6 +10,7 @@
   --blue: #4c8dff;
   --green: #4bd6a0;
   --amber: #ffc66d;
+  --purple: #8975ff;
 }
 
 * {
@@ -18,7 +19,9 @@
 
 body {
   margin: 0;
-  background: radial-gradient(ellipse at 80% 0%, #1a3150 0, transparent 38%), var(--bg);
+  background:
+    radial-gradient(ellipse at 80% 0%, #1a3150 0, transparent 38%),
+    var(--bg);
   color: var(--text);
   font-family: 'DM Sans', sans-serif;
   min-height: 100vh;
@@ -66,9 +69,8 @@ body {
   margin: 0 auto;
 }
 
-/* AUMENTAR ESPAÇO DO PAINEL ADMINISTRATIVO */
 .wrap:has(#dashboard:not(.hidden)) {
-  width: min(1500px, calc(100% - 32px));
+  width: min(1200px, calc(100% - 32px));
 }
 
 .hero {
@@ -79,7 +81,7 @@ body {
   font-size: 10px;
   font-weight: 800;
   letter-spacing: 2px;
-  color: #7eabff;
+  color: #9b8cff;
 }
 
 .hero h1 {
@@ -89,7 +91,7 @@ body {
 
 .hero h1 em {
   font-style: normal;
-  color: #78aaff;
+  color: #9b8cff;
 }
 
 .hero p {
@@ -210,10 +212,15 @@ button {
   padding: 13px 16px;
 }
 
+button:disabled {
+  opacity: .6;
+  cursor: not-allowed;
+}
+
 .primary {
   width: 100%;
   margin-top: 20px;
-  background: linear-gradient(90deg, #397ef4, #5b6ef5);
+  background: linear-gradient(90deg, #397ef4, #715cf5);
   color: white;
   display: flex;
   justify-content: space-between;
@@ -290,21 +297,26 @@ button {
   display: none !important;
 }
 
+/* CABEÇALHO DO PAINEL */
+
 .dash-head {
-  margin: 34px 0 18px;
+  margin: 28px 0 18px;
 }
+
+/* INDICADORES */
 
 .stats {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 9px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
 }
 
 .stat {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 13px;
-  padding: 14px;
+  padding: 15px;
+  min-width: 0;
 }
 
 .stat strong {
@@ -313,8 +325,70 @@ button {
   margin-top: 8px;
 }
 
+.stat-info,
+.stat-click {
+  min-height: 112px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.stat-info span,
+.stat-click span {
+  color: var(--muted);
+  font-size: 10px;
+  margin-top: 5px;
+}
+
+.stat-click {
+  width: 100%;
+  margin: 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  transition: .2s ease;
+}
+
+.stat-click:hover {
+  transform: translateY(-2px);
+  border-color: #7187ad;
+}
+
+.stat-click strong {
+  font-size: 27px;
+}
+
+.stat-click.waiting strong {
+  color: var(--amber);
+}
+
+.stat-click.active strong {
+  color: var(--blue);
+}
+
+.stat-click.done strong {
+  color: var(--green);
+}
+
+.stat-click.cancelled strong {
+  color: #ff8fa1;
+}
+
+.stat-click.selected {
+  background: #202b40;
+  border: 2px solid var(--purple);
+  box-shadow: 0 0 18px #8065ff22;
+}
+
+/* LISTA DE CHAMADOS */
+
 .list-head {
-  margin: 26px 0 12px;
+  margin: 27px 0 13px;
+  align-items: center;
+}
+
+.list-head > div {
+  min-width: 0;
 }
 
 .list-head h3 {
@@ -322,104 +396,57 @@ button {
   font: 700 17px Manrope;
 }
 
-/* QUADRO KANBAN */
+.list-head p {
+  color: var(--muted);
+  font-size: 11px;
+  margin: 5px 0 0;
+}
+
 .requests-list {
   display: grid;
-  grid-template-columns: repeat(4, minmax(240px, 1fr));
-  gap: 14px;
-  align-items: start;
-  overflow-x: auto;
-  padding-bottom: 14px;
-}
-
-.kanban-column {
-  background: #0e1929;
-  border: 1px solid var(--line);
-  border-radius: 15px;
-  padding: 13px;
-  min-width: 0;
-  min-height: 190px;
-}
-
-.kanban-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding-bottom: 13px;
-  margin-bottom: 12px;
-  border-bottom: 1px solid var(--line);
-}
-
-.kanban-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.kanban-title h3 {
-  font: 700 13px Manrope;
-  margin: 0;
-}
-
-.kanban-icon {
-  width: 27px;
-  height: 27px;
-  display: grid;
-  place-items: center;
-  border-radius: 8px;
-  background: #263951;
-  font-size: 13px;
-}
-
-.kanban-count {
-  background: #263951;
-  color: #dce8fa;
-  border-radius: 20px;
-  min-width: 25px;
-  text-align: center;
-  padding: 5px 8px;
-  font-size: 10px;
-  font-weight: 800;
-}
-
-.kanban-column.waiting {
-  border-top: 3px solid var(--amber);
-}
-
-.kanban-column.active {
-  border-top: 3px solid var(--blue);
-}
-
-.kanban-column.cancelled {
-  border-top: 3px solid #ed7186;
-}
-
-.kanban-column.done {
-  border-top: 3px solid var(--green);
-}
-
-.kanban-cards {
-  display: grid;
+  grid-template-columns: 1fr;
   gap: 10px;
+  overflow: visible;
+  padding-bottom: 0;
 }
 
-.column-empty {
-  color: #71839b;
-  font-size: 11px;
+.select-category-message {
+  background: #0e1929;
+  border: 1px dashed #354966;
+  border-radius: 15px;
+  padding: 38px 20px;
   text-align: center;
-  padding: 22px 8px;
-  margin: 0;
 }
 
-/* CARTÕES */
+.select-category-message > span {
+  display: block;
+  color: #9b87ff;
+  font-size: 32px;
+  margin-bottom: 12px;
+}
+
+.select-category-message strong {
+  display: block;
+  font-size: 14px;
+}
+
+.select-category-message p {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.6;
+  max-width: 400px;
+  margin: 8px auto 0;
+}
+
+/* CARTÕES DOS CHAMADOS */
+
 .request {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 12px;
-  padding: 13px;
+  padding: 15px;
   min-width: 0;
+  width: 100%;
 }
 
 .request-top {
@@ -487,12 +514,16 @@ button {
   color: #ffb6c2;
 }
 
+/* RODAPÉ */
+
 footer {
   text-align: center;
   color: #64758b;
   font-size: 10px;
   padding: 28px 0 40px;
 }
+
+/* AVISOS */
 
 .toast {
   position: fixed;
@@ -510,6 +541,7 @@ footer {
 }
 
 /* CELULAR */
+
 @media (max-width: 700px) {
   .topbar {
     padding: 0 16px;
@@ -523,8 +555,28 @@ footer {
     padding: 19px;
   }
 
+  .wrap:has(#dashboard:not(.hidden)) {
+    width: calc(100% - 20px);
+  }
+
   .stats {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .stat-info,
+  .stat-click {
+    min-height: 100px;
+    padding: 11px;
+  }
+
+  .stat small {
+    font-size: 8px;
+    letter-spacing: 1px;
+  }
+
+  .stat strong {
+    font-size: 23px;
   }
 
   .live {
@@ -535,11 +587,16 @@ footer {
     font-size: 17px;
   }
 
-  .wrap:has(#dashboard:not(.hidden)) {
-    width: calc(100% - 20px);
+  .list-head h3 {
+    font-size: 15px;
   }
 
-  .requests-list {
-    grid-template-columns: repeat(4, minmax(250px, 82vw));
+  .list-head p {
+    max-width: 220px;
+    line-height: 1.5;
+  }
+
+  .select-category-message {
+    padding: 30px 15px;
   }
 }
