@@ -1,3 +1,8 @@
+
+// ==========================================
+// CENTRAL DE SUPORTE - TH ADM
+// ==========================================
+
 // CONEXÃO COM SUPABASE
 const SUPABASE_URL = "https://whypuwuefrmlvjbiztgz.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_lHzTnELE7rOHySZi275mfw_L6FPisnO";
@@ -14,6 +19,10 @@ const $ = (id) => document.getElementById(id);
 
 let refreshTimer = null;
 let selectedStatus = null;
+
+// ==========================================
+// FUNÇÕES GERAIS
+// ==========================================
 
 function toast(message) {
   const el = $("toast");
@@ -56,12 +65,34 @@ function localDateKey(date) {
   return `${year}-${month}-${day}`;
 }
 
+// ==========================================
+// GERAR PROTOCOLO
+// ==========================================
+
+function generateTicketCode() {
+  const date = new Date();
+
+  const day = String(date.getDate()).padStart(2, "0");
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const year = date.getFullYear();
+
+  const random = Math.random()
+    .toString(36)
+    .substring(2, 8)
+    .toUpperCase();
+
+  return `SUP-${day}${month}${year}-${random}`;
+}
+
+// ==========================================
 // CADASTRO DE SOLICITAÇÕES
+// ==========================================
+
 $("request-form").addEventListener("submit", async (e) => {
   e.preventDefault();
 
   if (!db) {
-    toast("O site ainda precisa ser conectado ao banco de dados.");
+    toast("Não foi possível conectar ao banco de dados.");
     return;
   }
 
@@ -79,49 +110,81 @@ $("request-form").addEventListener("submit", async (e) => {
   }
 
   const button = e.submitter;
+
   button.disabled = true;
   button.textContent = "ENVIANDO...";
 
-  const { data, error } = await db
-    .from("support_requests")
-    .insert({ phone, reason })
-    .select("ticket_code")
-    .single();
+  const ticketCode = generateTicketCode();
 
-  button.disabled = false;
-  button.innerHTML = 'ENTRAR NA FILA <span>→</span>';
+  try {
+    const { error } = await db
+      .from("support_requests")
+      .insert({
+        ticket_code: ticketCode,
+        phone: phone,
+        reason: reason,
+        status: "waiting"
+      });
 
-  if (error) {
-    toast("Não foi possível registrar. Tente novamente.");
-    return;
+    if (error) {
+      console.error("Erro ao registrar chamado:", error);
+
+      toast("Não foi possível registrar. Tente novamente.");
+      return;
+    }
+
+    $("ticket-number").textContent = ticketCode;
+
+    $("receipt-text").textContent =
+      "Sua solicitação foi registrada. Guarde o protocolo abaixo.";
+
+    hide("request-panel");
+    show("receipt");
+
+    $("request-form").reset();
+
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth"
+    });
+
+  } catch (error) {
+    console.error("Erro inesperado:", error);
+
+    toast("Falha na conexão. Tente novamente.");
+
+  } finally {
+    button.disabled = false;
+    button.innerHTML = 'ENTRAR NA FILA <span>→</span>';
   }
-
-  $("ticket-number").textContent = data.ticket_code;
-  $("receipt-text").textContent =
-    "Sua solicitação foi registrada. Guarde o protocolo abaixo.";
-
-  hide("request-panel");
-  show("receipt");
-
-  window.scrollTo({ top: 0, behavior: "smooth" });
-  $("request-form").reset();
 });
+
+// ==========================================
+// NOVA SOLICITAÇÃO
+// ==========================================
 
 $("new-request").addEventListener("click", () => {
   hide("receipt");
   show("request-panel");
 });
 
+// ==========================================
 // ACESSO ADMINISTRATIVO
+// ==========================================
+
 $("admin-open").addEventListener("click", () => {
   show("admin-login");
-  $("admin-login").scrollIntoView({ behavior: "smooth" });
+
+  $("admin-login").scrollIntoView({
+    behavior: "smooth"
+  });
 });
 
 $("close-admin").addEventListener("click", () => {
   hide("admin-login");
 });
 
+// LOGIN ADM
 $("login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
 
@@ -141,13 +204,18 @@ $("login-form").addEventListener("submit", async (e) => {
   }
 
   hide("admin-login");
+
   await loadDashboard();
 });
 
+// SAIR DO PAINEL
 $("logout").addEventListener("click", async () => {
   await db.auth.signOut();
 
-  if (refreshTimer) clearInterval(refreshTimer);
+  if (refreshTimer) {
+    clearInterval(refreshTimer);
+    refreshTimer = null;
+  }
 
   selectedStatus = null;
 
@@ -155,9 +223,13 @@ $("logout").addEventListener("click", async () => {
   show("admin-login");
 });
 
+// ATUALIZAR
 $("refresh").addEventListener("click", loadDashboard);
 
+// ==========================================
 // CATEGORIAS DO PAINEL
+// ==========================================
+
 const categories = [
   {
     status: "waiting",
@@ -193,7 +265,10 @@ function selectCategory(status) {
 
 window.selectCategory = selectCategory;
 
+// ==========================================
 // VERIFICAR ADMINISTRADOR
+// ==========================================
+
 async function loadDashboard() {
   const {
     data: { user }
@@ -212,6 +287,7 @@ async function loadDashboard() {
 
   if (allowErr || !allowed) {
     await db.auth.signOut();
+
     toast("Esta conta não tem permissão de administrador.");
     return;
   }
@@ -221,15 +297,35 @@ async function loadDashboard() {
 
   await renderRequests();
 
-  if (refreshTimer) clearInterval(refreshTimer);
+  if (refreshTimer) {
+    clearInterval(refreshTimer);
+  }
 
   refreshTimer = setInterval(renderRequests, 12000);
 }
 
-// CRIAR CARTÃO DE SOLICITAÇÃO
+// ==========================================
+// PROTEGER TEXTO EXIBIDO
+// ==========================================
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, c => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  }[c]));
+}
+
+// ==========================================
+// CARTÃO DE SOLICITAÇÃO
+// ==========================================
+
 function requestCard(r) {
   return `
     <article class="request">
+
       <div class="request-top">
         <strong>Protocolo ${escapeHtml(r.ticket_code)}</strong>
 
@@ -245,6 +341,7 @@ function requestCard(r) {
       </p>
 
       <div class="actions">
+
         ${
           r.status === "waiting"
             ? `<button class="secondary" onclick="changeStatus('${r.id}','active')">
@@ -268,12 +365,16 @@ function requestCard(r) {
               </button>`
             : ""
         }
+
       </div>
     </article>
   `;
 }
 
+// ==========================================
 // ATUALIZAR INDICADORES
+// ==========================================
+
 function updateStats(rows) {
   const today = localDateKey(new Date());
 
@@ -302,7 +403,10 @@ function updateStats(rows) {
   });
 }
 
-// MOSTRAR SOMENTE A CATEGORIA SELECIONADA
+// ==========================================
+// MOSTRAR CATEGORIA SELECIONADA
+// ==========================================
+
 function renderSelectedRequests(rows) {
   const list = $("requests-list");
   const title = $("filter-title");
@@ -310,7 +414,9 @@ function renderSelectedRequests(rows) {
 
   if (!selectedStatus) {
     title.textContent = "Solicitações";
-    description.textContent = "Selecione uma categoria acima para visualizar os chamados.";
+
+    description.textContent =
+      "Selecione uma categoria acima para visualizar os chamados.";
 
     list.innerHTML = `
       <div class="select-category-message">
@@ -330,6 +436,7 @@ function renderSelectedRequests(rows) {
   const filtered = rows.filter(r => r.status === selectedStatus);
 
   title.textContent = category.title;
+
   description.textContent =
     `${filtered.length} ${filtered.length === 1 ? "chamado encontrado" : "chamados encontrados"}.`;
 
@@ -348,7 +455,10 @@ function renderSelectedRequests(rows) {
   list.innerHTML = filtered.map(requestCard).join("");
 }
 
+// ==========================================
 // CARREGAR SOLICITAÇÕES
+// ==========================================
+
 async function renderRequests() {
   if (!db) return;
 
@@ -359,6 +469,8 @@ async function renderRequests() {
     .limit(300);
 
   if (error) {
+    console.error("Erro ao carregar chamados:", error);
+
     $("requests-list").innerHTML =
       '<p class="fine">Não foi possível carregar. Verifique as permissões do banco.</p>';
 
@@ -371,18 +483,10 @@ async function renderRequests() {
   renderSelectedRequests(rows);
 }
 
-// PROTEGER TEXTO EXIBIDO
-function escapeHtml(value) {
-  return String(value).replace(/[&<>"']/g, c => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#39;"
-  }[c]));
-}
-
+// ==========================================
 // ALTERAR STATUS DO CHAMADO
+// ==========================================
+
 window.changeStatus = async (id, status) => {
   const whatsappWindow = status === "active"
     ? window.open("about:blank", "_blank")
@@ -427,6 +531,7 @@ window.changeStatus = async (id, status) => {
       if (whatsappWindow) whatsappWindow.close();
 
       toast("Número inválido. Confira o telefone cadastrado.");
+
       await renderRequests();
       return;
     }
@@ -441,10 +546,14 @@ window.changeStatus = async (id, status) => {
   }
 
   toast("Status atualizado.");
+
   await renderRequests();
 };
 
+// ==========================================
 // VERIFICAR SESSÃO
+// ==========================================
+
 (async () => {
   if (!configured) {
     console.warn("Configure SUPABASE_URL e SUPABASE_ANON_KEY em app.js.");
@@ -459,3 +568,4 @@ window.changeStatus = async (id, status) => {
     await loadDashboard();
   }
 })();
+                                   
