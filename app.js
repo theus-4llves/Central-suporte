@@ -1,0 +1,84 @@
+// 1) Crie um projeto em https://supabase.com
+// 2) Em Project Settings > API, copie Project URL e anon/public key.
+// 3) Cole os dois valores abaixo. A chave anon pode ficar no navegador;
+//    a segurança real é garantida pelas políticas RLS do arquivo schema.sql.
+const SUPABASE_URL = "COLE_AQUI_A_URL_DO_SEU_PROJETO";
+const SUPABASE_ANON_KEY = "COLE_AQUI_SUA_CHAVE_ANON_PUBLIC";
+
+const configured = SUPABASE_URL.startsWith("https://") && !SUPABASE_URL.includes("COLE_AQUI");
+const db = configured ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+const $ = (id) => document.getElementById(id);
+let refreshTimer = null;
+
+function toast(message){const el=$("toast");el.textContent=message;el.classList.remove("hidden");setTimeout(()=>el.classList.add("hidden"),3200)}
+function show(id){$(id).classList.remove("hidden")}
+function hide(id){$(id).classList.add("hidden")}
+function cleanPhone(value){return value.replace(/[^\d+]/g,"").trim()}
+function statusLabel(s){return ({waiting:"Na espera",active:"Em atendimento",done:"Atendido",cancelled:"Cancelado"})[s]||s}
+
+$("request-form").addEventListener("submit",async(e)=>{
+  e.preventDefault();
+  if(!db){toast("O site ainda precisa ser conectado ao banco de dados.");return}
+  const phone=cleanPhone($("phone").value),reason=$("reason").value.trim();
+  if(phone.replace(/\D/g,"").length<10){toast("Confira o número de WhatsApp.");return}
+  if(reason.length<5){toast("Explique um pouco melhor o motivo.");return}
+  const button=e.submitter;button.disabled=true;button.textContent="ENVIANDO...";
+  const {data,error}=await db.from("support_requests").insert({phone,reason}).select("ticket_code").single();
+  button.disabled=false;button.innerHTML='ENTRAR NA FILA <span>→</span>';
+  if(error){toast("Não foi possível registrar. Tente novamente.");return}
+  $("ticket-number").textContent=data.ticket_code;
+  $("receipt-text").textContent="Sua solicitação foi registrada. Guarde o protocolo abaixo.";
+  hide("request-panel");show("receipt");window.scrollTo({top:0,behavior:"smooth"});
+  $("request-form").reset();
+});
+$("new-request").addEventListener("click",()=>{hide("receipt");show("request-panel")});
+$("admin-open").addEventListener("click",()=>{show("admin-login");$("admin-login").scrollIntoView({behavior:"smooth"})});
+$("close-admin").addEventListener("click",()=>hide("admin-login"));
+$("login-form").addEventListener("submit",async(e)=>{
+  e.preventDefault();if(!db){toast("Configure o banco de dados primeiro.");return}
+  const {error}=await db.auth.signInWithPassword({email:$("email").value,password:$("password").value});
+  if(error){toast("E-mail ou senha inválidos, ou conta não autorizada.");return}
+  hide("admin-login");await loadDashboard();
+});
+$("logout").addEventListener("click",async()=>{await db.auth.signOut();hide("dashboard");show("admin-login");if(refreshTimer)clearInterval(refreshTimer)});
+$("refresh").addEventListener("click",loadDashboard);
+
+async function loadDashboard(){
+  const {data:{user}}=await db.auth.getUser();
+  if(!user){show("admin-login");return}
+  const {data:allowed,error:allowErr}=await db.from("admins").select("user_id").eq("user_id",user.id).maybeSingle();
+  if(allowErr||!allowed){await db.auth.signOut();toast("Esta conta não tem permissão de administrador.");return}
+  show("dashboard");hide("admin-login");await renderRequests();
+  if(refreshTimer)clearInterval(refreshTimer);
+  refreshTimer=setInterval(renderRequests,12000);
+}
+async function renderRequests(){
+  const {data,error}=await db.from("support_requests").select("*").order("created_at",{ascending:true}).limit(300);
+  if(error){$("requests-list").innerHTML='<p class="fine">Não foi possível carregar. Verifique as permissões do banco.</p>';return}
+  const rows=data||[];
+  $("total-count").textContent=rows.length;
+  $("waiting-count").textContent=rows.filter(x=>x.status==="waiting").length;
+  $("active-count").textContent=rows.filter(x=>x.status==="active").length;
+  $("done-count").textContent=rows.filter(x=>x.status==="done").length;
+  if(!rows.length){$("requests-list").innerHTML='<p class="fine">Ainda não há solicitações.</p>';return}
+  $("requests-list").innerHTML=rows.map(r=>`<article class="request">
+    <div class="request-top"><strong>Protocolo ${escapeHtml(r.ticket_code)}</strong><span class="status ${r.status}">${statusLabel(r.status)}</span></div>
+    <p><b>WhatsApp:</b> ${escapeHtml(r.phone)}<br><b>Motivo:</b> ${escapeHtml(r.reason)}<br><b>Recebido:</b> ${new Date(r.created_at).toLocaleString("pt-BR")}</p>
+    <div class="actions">
+      ${r.status==="waiting"?`<button class="secondary" onclick="changeStatus('${r.id}','active')">Iniciar atendimento</button>`:""}
+      ${r.status==="active"?`<button class="secondary" onclick="changeStatus('${r.id}','done')">Marcar atendido</button>`:""}
+      ${r.status!=="cancelled"&&r.status!=="done"?`<button class="danger" onclick="changeStatus('${r.id}','cancelled')">Cancelar</button>`:""}
+    </div></article>`).join("");
+}
+function escapeHtml(value){return String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+window.changeStatus=async(id,status)=>{
+  const {error}=await db.from("support_requests").update({status,updated_at:new Date().toISOString()}).eq("id",id);
+  if(error){toast("Não foi possível atualizar o atendimento.");return}
+  toast("Status atualizado.");await renderRequests();
+};
+
+(async()=>{
+  if(!configured){console.warn("Configure SUPABASE_URL e SUPABASE_ANON_KEY em app.js.");return}
+  const {data:{session}}=await db.auth.getSession();
+  if(session)await loadDashboard();
+})();

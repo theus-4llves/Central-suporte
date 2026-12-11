@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <title>Central de Suporte</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-icon">S</span><div><strong>CENTRAL DE SUPORTE</strong><small>ATENDIMENTO</small></div></div>
+    <button id="admin-open" class="ghost">Painel ADM</button>
+  </header>
+  <main class="wrap">
+    <section class="hero">
+      <span class="eyebrow">CANAL OFICIAL DE ATENDIMENTO</span>
+      <h1>Como podemos<br><em>ajudar você?</em></h1>
+      <p>Preencha seus dados para entrar na fila. Nossa equipe atenderá por ordem de chegada, conforme disponibilidade.</p>
+    </section>
+
+    <section class="panel" id="request-panel">
+      <div class="section-heading"><div><span class="step">01</span><h2>Solicitar atendimento</h2></div><span class="live"><i></i> Sistema online</span></div>
+      <form id="request-form">
+        <label for="phone">Número do WhatsApp</label>
+        <input id="phone" name="phone" inputmode="tel" autocomplete="tel" placeholder="+55 (00) 00000-0000" maxlength="20" required>
+        <label for="reason">Motivo do atendimento</label>
+        <textarea id="reason" name="reason" rows="4" maxlength="1000" placeholder="Conte brevemente como podemos ajudar..." required></textarea>
+        <label class="consent"><input id="consent" type="checkbox" required> <span>Concordo em fornecer esses dados para que a equipe possa responder à minha solicitação. Li o aviso de privacidade.</span></label>
+        <button class="primary" type="submit">ENTRAR NA FILA <span>→</span></button>
+        <p class="fine">Não envie senhas, códigos de verificação ou informações bancárias.</p>
+      </form>
+    </section>
+
+    <section id="receipt" class="panel hidden">
+      <div class="receipt-icon">✓</div><span class="eyebrow">SOLICITAÇÃO REGISTRADA</span>
+      <h2>Você entrou na fila!</h2>
+      <p id="receipt-text">Sua solicitação foi registrada.</p>
+      <div class="queue-number"><small>SEU PROTOCOLO</small><strong id="ticket-number">—</strong></div>
+      <p class="fine">Guarde seu protocolo. A equipe poderá entrar em contato pelo número informado.</p>
+      <button id="new-request" class="secondary">Voltar</button>
+    </section>
+
+    <section id="admin-login" class="panel hidden">
+      <div class="section-heading"><div><span class="step">ADM</span><h2>Acesso administrativo</h2></div><button class="text-btn" id="close-admin">Fechar</button></div>
+      <form id="login-form">
+        <label for="email">E-mail administrativo</label><input id="email" type="email" autocomplete="username" required>
+        <label for="password">Senha</label><input id="password" type="password" autocomplete="current-password" required>
+        <button class="primary" type="submit">ENTRAR NO PAINEL <span>→</span></button>
+        <p class="fine">Acesso restrito a contas autorizadas pelo proprietário.</p>
+      </form>
+    </section>
+
+    <section id="dashboard" class="hidden">
+      <div class="dash-head"><div><span class="eyebrow">ÁREA RESTRITA</span><h2>Painel de moderação</h2></div><button id="logout" class="ghost">Sair</button></div>
+      <div class="stats">
+        <article class="stat"><small>TOTAL</small><strong id="total-count">0</strong></article>
+        <article class="stat"><small>NA ESPERA</small><strong id="waiting-count">0</strong></article>
+        <article class="stat"><small>EM ATENDIMENTO</small><strong id="active-count">0</strong></article>
+        <article class="stat"><small>ATENDIDOS</small><strong id="done-count">0</strong></article>
+      </div>
+      <div class="list-head"><h3>Solicitações</h3><button id="refresh" class="secondary">↻ Atualizar</button></div>
+      <div id="requests-list" class="requests-list"><p class="fine">Carregando solicitações...</p></div>
+    </section>
+    <footer>Central de Suporte · Atendimento e organização da fila</footer>
+  </main>
+  <div id="toast" role="status" class="toast hidden"></div>
+  <script src="app.js"></script>
+</body>
+</html>

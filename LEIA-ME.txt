@@ -1,0 +1,33 @@
+CENTRAL DE SUPORTE — PRIMEIRA VERSÃO
+
+O que já vem nesta versão:
+- Formulário público para telefone e motivo.
+- Protocolo após envio.
+- Login administrativo por e-mail e senha.
+- Painel com total, espera, em atendimento e atendidos.
+- Ações para iniciar, concluir e cancelar solicitações.
+- Atualização automática do painel a cada 12 segundos.
+- Banco compartilhado Supabase com políticas RLS: visitantes não conseguem ler os números ou a fila.
+
+CONFIGURAÇÃO (faça pelo navegador do celular)
+
+1. Crie uma conta e um projeto em https://supabase.com
+2. Abra o SQL Editor do projeto, cole todo o conteúdo de schema.sql e execute.
+3. Em Authentication > Users, crie o usuário do proprietário com e-mail e senha.
+4. Copie o UUID desse usuário.
+5. No SQL Editor, execute:
+   insert into public.admins (user_id) values ('UUID_DO_PROPRIETARIO');
+6. Em Project Settings > API, copie Project URL e anon/public key.
+7. Abra app.js e substitua:
+   COLE_AQUI_A_URL_DO_SEU_PROJETO
+   COLE_AQUI_SUA_CHAVE_ANON_PUBLIC
+8. Publique os arquivos index.html, styles.css e app.js em uma hospedagem estática HTTPS, por exemplo GitHub Pages.
+9. Abra o endereço publicado e teste um pedido. Depois teste o login do proprietário.
+
+IMPORTANTE
+- A anon/public key foi feita para estar no navegador. A proteção vem das políticas RLS do schema.sql.
+- Nunca coloque a chave service_role no site.
+- Esta versão inicial permite que o proprietário entre no painel. O cadastro seguro de outros moderadores e a gestão de permissões pelo próprio painel são uma próxima etapa.
+- O painel atualiza a cada 12 segundos; não é atualização instantânea.
+- Os números de telefone são dados pessoais. Publique um aviso de privacidade, limite o acesso, não compartilhe a lista e defina por quanto tempo manter os registros.
+- Antes de usar com o grupo inteiro, faça testes com números fictícios.
