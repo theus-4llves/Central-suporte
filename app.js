@@ -2,8 +2,8 @@
 // 2) Em Project Settings > API, copie Project URL e anon/public key.
 // 3) Cole os dois valores abaixo. A chave anon pode ficar no navegador;
 //    a segurança real é garantida pelas políticas RLS do arquivo schema.sql.
-const SUPABASE_URL = "COLE_AQUI_A_URL_DO_SEU_PROJETO";
-const SUPABASE_ANON_KEY = "COLE_AQUI_SUA_CHAVE_ANON_PUBLIC";
+const SUPABASE_URL = "https://whypuwuefrmlvjbiztgz.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_lHzTnELE7rOHySZi275mfw_L6FPisnO";
 
 const configured = SUPABASE_URL.startsWith("https://") && !SUPABASE_URL.includes("COLE_AQUI");
 const db = configured ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
