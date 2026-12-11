@@ -1,23 +1,35 @@
-
 // CONEXÃO COM SUPABASE
 const SUPABASE_URL = "https://whypuwuefrmlvjbiztgz.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_lHzTnELE7rOHySZi275mfw_L6FPisnO";
 
-const configured = SUPABASE_URL.startsWith("https://") && !SUPABASE_URL.includes("COLE_AQUI");
-const db = configured ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+const configured =
+  SUPABASE_URL.startsWith("https://") &&
+  !SUPABASE_URL.includes("COLE_AQUI");
+
+const db = configured
+  ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+  : null;
 
 const $ = (id) => document.getElementById(id);
+
 let refreshTimer = null;
+let selectedStatus = null;
 
 function toast(message) {
   const el = $("toast");
   el.textContent = message;
   el.classList.remove("hidden");
+
   setTimeout(() => el.classList.add("hidden"), 3200);
 }
 
-function show(id) { $(id).classList.remove("hidden"); }
-function hide(id) { $(id).classList.add("hidden"); }
+function show(id) {
+  $(id).classList.remove("hidden");
+}
+
+function hide(id) {
+  $(id).classList.add("hidden");
+}
 
 function cleanPhone(value) {
   return value.replace(/[^\d+]/g, "").trim();
@@ -25,11 +37,23 @@ function cleanPhone(value) {
 
 function statusLabel(status) {
   return ({
-    waiting: "Em espera",
+    waiting: "Aguardando",
     active: "Em andamento",
     done: "Concluído",
     cancelled: "Cancelado"
   })[status] || status;
+}
+
+function localDateKey(date) {
+  const d = new Date(date);
+
+  if (Number.isNaN(d.getTime())) return "";
+
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
 }
 
 // CADASTRO DE SOLICITAÇÕES
@@ -78,8 +102,8 @@ $("request-form").addEventListener("submit", async (e) => {
 
   hide("request-panel");
   show("receipt");
-  window.scrollTo({ top: 0, behavior: "smooth" });
 
+  window.scrollTo({ top: 0, behavior: "smooth" });
   $("request-form").reset();
 });
 
@@ -94,7 +118,9 @@ $("admin-open").addEventListener("click", () => {
   $("admin-login").scrollIntoView({ behavior: "smooth" });
 });
 
-$("close-admin").addEventListener("click", () => hide("admin-login"));
+$("close-admin").addEventListener("click", () => {
+  hide("admin-login");
+});
 
 $("login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -120,17 +146,58 @@ $("login-form").addEventListener("submit", async (e) => {
 
 $("logout").addEventListener("click", async () => {
   await db.auth.signOut();
-  hide("dashboard");
-  show("admin-login");
 
   if (refreshTimer) clearInterval(refreshTimer);
+
+  selectedStatus = null;
+
+  hide("dashboard");
+  show("admin-login");
 });
 
 $("refresh").addEventListener("click", loadDashboard);
 
+// CATEGORIAS DO PAINEL
+const categories = [
+  {
+    status: "waiting",
+    title: "Aguardando",
+    icon: "◷",
+    color: "waiting"
+  },
+  {
+    status: "active",
+    title: "Em andamento",
+    icon: "◉",
+    color: "active"
+  },
+  {
+    status: "done",
+    title: "Concluídos",
+    icon: "✓",
+    color: "done"
+  },
+  {
+    status: "cancelled",
+    title: "Cancelados",
+    icon: "×",
+    color: "cancelled"
+  }
+];
+
+// SELECIONAR CATEGORIA
+function selectCategory(status) {
+  selectedStatus = status;
+  renderRequests();
+}
+
+window.selectCategory = selectCategory;
+
 // VERIFICAR ADMINISTRADOR
 async function loadDashboard() {
-  const { data: { user } } = await db.auth.getUser();
+  const {
+    data: { user }
+  } = await db.auth.getUser();
 
   if (!user) {
     show("admin-login");
@@ -155,16 +222,9 @@ async function loadDashboard() {
   await renderRequests();
 
   if (refreshTimer) clearInterval(refreshTimer);
+
   refreshTimer = setInterval(renderRequests, 12000);
 }
-
-// COLUNAS DO PAINEL
-const boardColumns = [
-  { status: "waiting", title: "Em espera", icon: "🕒" },
-  { status: "active", title: "Em andamento", icon: "⚡" },
-  { status: "cancelled", title: "Cancelados", icon: "✕" },
-  { status: "done", title: "Concluído", icon: "✓" }
-];
 
 // CRIAR CARTÃO DE SOLICITAÇÃO
 function requestCard(r) {
@@ -172,6 +232,7 @@ function requestCard(r) {
     <article class="request">
       <div class="request-top">
         <strong>Protocolo ${escapeHtml(r.ticket_code)}</strong>
+
         <span class="status ${escapeHtml(r.status)}">
           ${statusLabel(r.status)}
         </span>
@@ -184,24 +245,113 @@ function requestCard(r) {
       </p>
 
       <div class="actions">
-        ${r.status === "waiting"
-          ? `<button class="secondary" onclick="changeStatus('${r.id}','active')">Iniciar atendimento</button>`
-          : ""}
+        ${
+          r.status === "waiting"
+            ? `<button class="secondary" onclick="changeStatus('${r.id}','active')">
+                Iniciar atendimento
+              </button>`
+            : ""
+        }
 
-        ${r.status === "active"
-          ? `<button class="secondary" onclick="changeStatus('${r.id}','done')">Marcar concluído</button>`
-          : ""}
+        ${
+          r.status === "active"
+            ? `<button class="secondary" onclick="changeStatus('${r.id}','done')">
+                Marcar concluído
+              </button>`
+            : ""
+        }
 
-        ${r.status !== "cancelled" && r.status !== "done"
-          ? `<button class="danger" onclick="changeStatus('${r.id}','cancelled')">Cancelar</button>`
-          : ""}
+        ${
+          r.status !== "cancelled" && r.status !== "done"
+            ? `<button class="danger" onclick="changeStatus('${r.id}','cancelled')">
+                Cancelar
+              </button>`
+            : ""
+        }
       </div>
     </article>
   `;
 }
 
-// CARREGAR FILA
+// ATUALIZAR INDICADORES
+function updateStats(rows) {
+  const today = localDateKey(new Date());
+
+  const waiting = rows.filter(r => r.status === "waiting").length;
+  const active = rows.filter(r => r.status === "active").length;
+  const done = rows.filter(r => r.status === "done").length;
+  const cancelled = rows.filter(r => r.status === "cancelled").length;
+
+  const doneToday = rows.filter(r =>
+    r.status === "done" &&
+    localDateKey(r.updated_at || r.created_at) === today
+  ).length;
+
+  $("total-count").textContent = rows.length;
+  $("today-count").textContent = doneToday;
+  $("waiting-count").textContent = waiting;
+  $("active-count").textContent = active;
+  $("done-count").textContent = done;
+  $("cancelled-count").textContent = cancelled;
+
+  document.querySelectorAll("[data-filter]").forEach(card => {
+    const isSelected = card.dataset.filter === selectedStatus;
+
+    card.classList.toggle("selected", isSelected);
+    card.setAttribute("aria-pressed", String(isSelected));
+  });
+}
+
+// MOSTRAR SOMENTE A CATEGORIA SELECIONADA
+function renderSelectedRequests(rows) {
+  const list = $("requests-list");
+  const title = $("filter-title");
+  const description = $("filter-description");
+
+  if (!selectedStatus) {
+    title.textContent = "Solicitações";
+    description.textContent = "Selecione uma categoria acima para visualizar os chamados.";
+
+    list.innerHTML = `
+      <div class="select-category-message">
+        <span>▦</span>
+        <strong>Nenhuma categoria selecionada</strong>
+        <p>Clique em Aguardando, Em andamento, Concluídos ou Cancelados para visualizar os chamados.</p>
+      </div>
+    `;
+
+    return;
+  }
+
+  const category = categories.find(c => c.status === selectedStatus);
+
+  if (!category) return;
+
+  const filtered = rows.filter(r => r.status === selectedStatus);
+
+  title.textContent = category.title;
+  description.textContent =
+    `${filtered.length} ${filtered.length === 1 ? "chamado encontrado" : "chamados encontrados"}.`;
+
+  if (filtered.length === 0) {
+    list.innerHTML = `
+      <div class="select-category-message">
+        <span>${category.icon}</span>
+        <strong>Nenhum chamado nesta categoria</strong>
+        <p>Quando houver uma solicitação com este status, ela aparecerá aqui.</p>
+      </div>
+    `;
+
+    return;
+  }
+
+  list.innerHTML = filtered.map(requestCard).join("");
+}
+
+// CARREGAR SOLICITAÇÕES
 async function renderRequests() {
+  if (!db) return;
+
   const { data, error } = await db
     .from("support_requests")
     .select("*")
@@ -211,43 +361,17 @@ async function renderRequests() {
   if (error) {
     $("requests-list").innerHTML =
       '<p class="fine">Não foi possível carregar. Verifique as permissões do banco.</p>';
+
     return;
   }
 
   const rows = data || [];
 
-  $("total-count").textContent = rows.length;
-  $("waiting-count").textContent =
-    rows.filter(x => x.status === "waiting").length;
-  $("active-count").textContent =
-    rows.filter(x => x.status === "active").length;
-  $("done-count").textContent =
-    rows.filter(x => x.status === "done").length;
-
-  // Separar solicitações por status
-  $("requests-list").innerHTML = boardColumns.map(column => {
-    const columnRows = rows.filter(r => r.status === column.status);
-
-    return `
-      <section class="kanban-column ${column.status}">
-        <div class="kanban-heading">
-          <div class="kanban-title">
-            <span class="kanban-icon">${column.icon}</span>
-            <h3>${column.title}</h3>
-          </div>
-          <span class="kanban-count">${columnRows.length}</span>
-        </div>
-
-        <div class="kanban-cards">
-          ${columnRows.length
-            ? columnRows.map(requestCard).join("")
-            : '<p class="column-empty">Nenhuma solicitação aqui.</p>'}
-        </div>
-      </section>
-    `;
-  }).join("");
+  updateStats(rows);
+  renderSelectedRequests(rows);
 }
 
+// PROTEGER TEXTO EXIBIDO
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, c => ({
     "&": "&amp;",
@@ -258,7 +382,7 @@ function escapeHtml(value) {
   }[c]));
 }
 
-// INICIAR E FINALIZAR ATENDIMENTO
+// ALTERAR STATUS DO CHAMADO
 window.changeStatus = async (id, status) => {
   const whatsappWindow = status === "active"
     ? window.open("about:blank", "_blank")
@@ -272,6 +396,7 @@ window.changeStatus = async (id, status) => {
 
   if (fetchError || !request) {
     if (whatsappWindow) whatsappWindow.close();
+
     toast("Não foi possível localizar o telefone.");
     return;
   }
@@ -286,6 +411,7 @@ window.changeStatus = async (id, status) => {
 
   if (error) {
     if (whatsappWindow) whatsappWindow.close();
+
     toast("Não foi possível atualizar o atendimento.");
     return;
   }
@@ -299,6 +425,7 @@ window.changeStatus = async (id, status) => {
 
     if (phone.length < 12 || phone.length > 13) {
       if (whatsappWindow) whatsappWindow.close();
+
       toast("Número inválido. Confira o telefone cadastrado.");
       await renderRequests();
       return;
@@ -324,7 +451,9 @@ window.changeStatus = async (id, status) => {
     return;
   }
 
-  const { data: { session } } = await db.auth.getSession();
+  const {
+    data: { session }
+  } = await db.auth.getSession();
 
   if (session) {
     await loadDashboard();
