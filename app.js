@@ -128,7 +128,6 @@ $("request-form").addEventListener("submit", async (e) => {
 
     if (error) {
       console.error("Erro ao registrar chamado:", error);
-
       toast("Não foi possível registrar. Tente novamente.");
       return;
     }
@@ -150,7 +149,6 @@ $("request-form").addEventListener("submit", async (e) => {
 
   } catch (error) {
     console.error("Erro inesperado:", error);
-
     toast("Falha na conexão. Tente novamente.");
 
   } finally {
@@ -208,7 +206,10 @@ $("login-form").addEventListener("submit", async (e) => {
   await loadDashboard();
 });
 
+// ==========================================
 // SAIR DO PAINEL
+// ==========================================
+
 $("logout").addEventListener("click", async () => {
   await db.auth.signOut();
 
@@ -485,6 +486,7 @@ async function renderRequests() {
 
 // ==========================================
 // ALTERAR STATUS DO CHAMADO
+// WHATSAPP COM MENSAGEM AUTOMÁTICA
 // ==========================================
 
 window.changeStatus = async (id, status) => {
@@ -494,14 +496,14 @@ window.changeStatus = async (id, status) => {
 
   const { data: request, error: fetchError } = await db
     .from("support_requests")
-    .select("phone")
+    .select("phone, reason, ticket_code")
     .eq("id", id)
     .single();
 
   if (fetchError || !request) {
     if (whatsappWindow) whatsappWindow.close();
 
-    toast("Não foi possível localizar o telefone.");
+    toast("Não foi possível localizar a solicitação.");
     return;
   }
 
@@ -536,7 +538,16 @@ window.changeStatus = async (id, status) => {
       return;
     }
 
-    const whatsappUrl = "https://wa.me/" + phone;
+    const mensagem =
+      `Olá! Tudo bem? Aqui é da equipe de suporte.\n\n` +
+      `Recebemos sua solicitação pela Central de Suporte.\n\n` +
+      `📋 *Protocolo:* ${request.ticket_code}\n` +
+      `📝 *Motivo informado:* ${request.reason}\n\n` +
+      `Estamos entrando em contato para dar continuidade ao seu atendimento. Como podemos ajudar?`;
+
+    const whatsappUrl =
+      "https://wa.me/" + phone +
+      "?text=" + encodeURIComponent(mensagem);
 
     if (whatsappWindow) {
       whatsappWindow.location.href = whatsappUrl;
@@ -568,4 +579,4 @@ window.changeStatus = async (id, status) => {
     await loadDashboard();
   }
 })();
-                                   
+      
