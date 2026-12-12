@@ -18,7 +18,10 @@ const db = configured
 const $ = (id) => document.getElementById(id);
 
 let refreshTimer = null;
+let countdownTimer = null;
 let selectedStatus = null;
+
+const INACTIVITY_LIMIT = 5 * 60 * 1000;
 
 // ==========================================
 // FUNÇÕES GERAIS
@@ -63,6 +66,59 @@ function localDateKey(date) {
   const day = String(d.getDate()).padStart(2, "0");
 
   return `${year}-${month}-${day}`;
+}
+
+// ==========================================
+// PRAZO DE INATIVIDADE
+// ==========================================
+
+function getDeadline(request) {
+  const start = new Date(
+    request.updated_at || request.created_at
+  ).getTime();
+
+  return start + INACTIVITY_LIMIT;
+}
+
+function formatRemaining(milliseconds) {
+  const totalSeconds = Math.max(
+    0,
+    Math.ceil(milliseconds / 1000)
+  );
+
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+
+  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+}
+
+function updateCountdowns() {
+  document.querySelectorAll("[data-deadline]").forEach(element => {
+    const deadline = Number(element.dataset.deadline);
+    const remaining = deadline - Date.now();
+
+    const action = document.querySelector(
+      `[data-inactivity-action="${element.dataset.id}"]`
+    );
+
+    if (remaining <= 0) {
+      element.textContent = "Prazo esgotado — confirme a situação.";
+      element.style.color = "#ef4444";
+
+      if (action) {
+        action.style.display = "inline-block";
+      }
+    } else {
+      element.textContent =
+        "Tempo restante: " + formatRemaining(remaining);
+
+      element.style.color = "";
+
+      if (action) {
+        action.style.display = "none";
+      }
+    }
+  });
 }
 
 // ==========================================
@@ -218,6 +274,11 @@ $("logout").addEventListener("click", async () => {
     refreshTimer = null;
   }
 
+  if (countdownTimer) {
+    clearInterval(countdownTimer);
+    countdownTimer = null;
+  }
+
   selectedStatus = null;
 
   hide("dashboard");
@@ -302,7 +363,12 @@ async function loadDashboard() {
     clearInterval(refreshTimer);
   }
 
+  if (countdownTimer) {
+    clearInterval(countdownTimer);
+  }
+
   refreshTimer = setInterval(renderRequests, 12000);
+  countdownTimer = setInterval(updateCountdowns, 1000);
 }
 
 // ==========================================
@@ -324,6 +390,10 @@ function escapeHtml(value) {
 // ==========================================
 
 function requestCard(r) {
+  const deadline = getDeadline(r);
+  const remaining = deadline - Date.now();
+  const expired = remaining <= 0;
+
   return `
     <article class="request">
 
@@ -341,6 +411,29 @@ function requestCard(r) {
         <b>Recebido:</b> ${new Date(r.created_at).toLocaleString("pt-BR")}
       </p>
 
+      ${
+        r.status === "active"
+          ? `
+            <div class="inactivity-timer">
+              <b>⏱ Controle de inatividade</b>
+              <p
+                data-deadline="${deadline}"
+                data-id="${escapeHtml(r.id)}"
+              >
+                ${
+                  expired
+                    ? "Prazo esgotado — confirme a situação."
+                    : "Tempo restante: " + formatRemaining(remaining)
+                }
+              </p>
+              <small>
+                Se a pessoa responder, registre a resposta para reiniciar o prazo.
+              </small>
+            </div>
+          `
+          : ""
+      }
+
       <div class="actions">
 
         ${
@@ -353,17 +446,34 @@ function requestCard(r) {
 
         ${
           r.status === "active"
-            ? `<button class="secondary" onclick="changeStatus('${r.id}','done')">
+            ? `
+              <button class="secondary" onclick="maintainStatus('${r.id}')">
+                Manter atendimento
+              </button>
+
+              <button
+                class="danger"
+                data-inactivity-action="${escapeHtml(r.id)}"
+                style="display:${expired ? "inline-block" : "none"}"
+                onclick="changeStatus('${r.id}','cancelled')"
+              >
+                Encerrar por inatividade
+              </button>
+
+              <button class="danger" onclick="changeStatus('${r.id}','cancelled')">
+                Cancelar chamado
+              </button>
+
+              <button class="secondary" onclick="changeStatus('${r.id}','done')">
                 Marcar concluído
-              </button>`
+              </button>
+            `
             : ""
         }
 
         ${
-          r.status !== "cancelled" && r.status !== "done"
-            ? `<button class="danger" onclick="changeStatus('${r.id}','cancelled')">
-                Cancelar
-              </button>`
+          r.status === "done"
+            ? ""
             : ""
         }
 
@@ -454,6 +564,7 @@ function renderSelectedRequests(rows) {
   }
 
   list.innerHTML = filtered.map(requestCard).join("");
+  updateCountdowns();
 }
 
 // ==========================================
@@ -483,6 +594,30 @@ async function renderRequests() {
   updateStats(rows);
   renderSelectedRequests(rows);
 }
+
+// ==========================================
+// MANTER ATENDIMENTO
+// REINICIAR PRAZO APÓS RESPOSTA
+// ==========================================
+
+window.maintainStatus = async (id) => {
+  const { error } = await db
+    .from("support_requests")
+    .update({
+      updated_at: new Date().toISOString()
+    })
+    .eq("id", id)
+    .eq("status", "active");
+
+  if (error) {
+    console.error("Erro ao manter atendimento:", error);
+    toast("Não foi possível atualizar o prazo.");
+    return;
+  }
+
+  toast("Atendimento mantido. Prazo reiniciado.");
+  await renderRequests();
+};
 
 // ==========================================
 // ALTERAR STATUS DO CHAMADO
@@ -539,11 +674,19 @@ window.changeStatus = async (id, status) => {
     }
 
     const mensagem =
-      `Olá! Tudo bem? Aqui é da equipe de suporte.\n\n` +
+      `👋 Olá! Tudo bem? Aqui é da equipe de suporte.\n\n` +
       `Recebemos sua solicitação pela Central de Suporte.\n\n` +
-      `📋 *Protocolo:* ${request.ticket_code}\n` +
-      `📝 *Motivo informado:* ${request.reason}\n\n` +
-      `Estamos entrando em contato para dar continuidade ao seu atendimento. Como podemos ajudar?`;
+      `📋 *DADOS DA SOLICITAÇÃO*\n` +
+      `🎫 *Protocolo:* ${request.ticket_code}\n` +
+      `📝 *Motivo:* ${request.reason}\n\n` +
+      `⚠️ *ATENÇÃO — INATIVIDADE*\n` +
+      `Pedimos que responda em até 5 minutos para que possamos dar continuidade ao atendimento.\n\n` +
+      `Caso não haja resposta, o ADM poderá encerrar o chamado por inatividade. Se precisar de mais tempo, basta nos avisar.\n\n` +
+      `📌 *ORIENTAÇÕES*\n` +
+      `• Aguarde o atendimento da equipe.\n` +
+      `• Evite enviar mensagens repetidas.\n` +
+      `• Explique sua situação com clareza.\n\n` +
+      `*CENTRAL DE SUPORTE — TH ADM 🦖*`;
 
     const whatsappUrl =
       "https://wa.me/" + phone +
