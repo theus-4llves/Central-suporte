@@ -166,12 +166,14 @@ async function findExistingTicket(phone) {
 function showExistingTicket(ticket) {
   const isActive = ticket.ticket_status === "active";
 
-  let message = isActive
-    ? "Seu chamado já está em atendimento pela equipe."
-    : "Você já está na fila de atendimento.";
+  const message = isActive
+    ? "Seu chamado já está em atendimento pela equipe. Aguarde o retorno de um ADM."
+    : "⚠️ ATENÇÃO! Você já está na fila de atendimento. Aguarde, pois um ADM irá responder em breve. Não é necessário abrir outro chamado.";
 
   showReceipt(
-    isActive ? "Seu chamado está em andamento!" : "Você já está na fila!",
+    isActive
+      ? "Seu chamado está em andamento!"
+      : "⚠️ ATENÇÃO! Você já está na fila!",
     message,
     ticket.ticket_code,
     isActive ? null : ticket.queue_position
@@ -713,3 +715,4 @@ async function checkSession() {
 
 showPublicMode();
 checkSession();
+      
