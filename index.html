@@ -7,15 +7,93 @@
   <meta name="theme-color" content="#101827">
   <title>Central de Suporte</title>
   <link rel="stylesheet" href="styles.css">
+
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
   <style>
     .hidden { display: none !important; }
-    #admin-login:not(.hidden), #dashboard:not(.hidden) {
+
+    #admin-login:not(.hidden),
+    #dashboard:not(.hidden) {
       display: block !important;
+    }
+
+    .payment-value {
+      color: #4bd6a0;
+      font-size: 20px;
+      font-weight: 800;
+    }
+
+    .pix-card {
+      text-align: center;
+      padding: 22px;
+      margin: 20px 0;
+      border: 1px solid #26364c;
+      border-radius: 16px;
+      background: #101a2b;
+    }
+
+    #pix-qrcode {
+      display: flex;
+      justify-content: center;
+      margin: 18px auto;
+      min-height: 190px;
+    }
+
+    #pix-qrcode img,
+    #pix-qrcode canvas {
+      max-width: 100%;
+      height: auto;
+      background: white;
+      padding: 10px;
+      border-radius: 10px;
+    }
+
+    .pix-key-row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .pix-key-row input {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .payment-divider {
+      height: 1px;
+      background: #26364c;
+      margin: 24px 0;
+    }
+
+    .back-payment {
+      margin-top: 12px;
+    }
+
+    .danger {
+      background: #a83245;
+      color: white;
+      border: 0;
+    }
+
+    .payment-pending-stat {
+      border: 1px solid #ffc66d;
+    }
+
+    @media(max-width:480px) {
+      .pix-key-row {
+        flex-direction: column;
+        align-items: stretch;
+      }
+
+      .pix-key-row button {
+        width: 100%;
+      }
     }
   </style>
 </head>
+
 <body>
   <header class="topbar">
     <div class="brand">
@@ -87,13 +165,16 @@
         <small>Abra o aplicativo do seu banco e escaneie o código.</small>
       </div>
 
-      <label>Chave Pix</label>
+      <label for="pix-key">Chave Pix</label>
       <div class="pix-key-row">
-        <input id="pix-key" readonly value="0a8a193a-a7b6-4179-8ac5-42f5bf43fce4">
+        <input id="pix-key" readonly
+          value="0a8a193a-a7b6-4179-8ac5-42f5bf43fce4">
         <button id="copy-pix" class="secondary" type="button">Copiar</button>
       </div>
 
-      <p class="fine">Titular: Matheus Henrique da Costa Alves · Ananindeua – PA</p>
+      <p class="fine">
+        Titular: Matheus Henrique da Costa Alves · Balneário Camboriú – SC
+      </p>
 
       <div class="payment-divider"></div>
 
@@ -231,6 +312,7 @@
   </main>
 
   <div id="toast" role="status" class="toast hidden"></div>
+
   <script src="app.js"></script>
 </body>
 </html>
