@@ -70,6 +70,37 @@ function localDateKey(date) {
 }
 
 // ==========================================
+// ALTERNAR PÁGINA PÚBLICA E PAINEL ADM
+// ==========================================
+
+function setElementHidden(selector, hidden) {
+  document.querySelectorAll(selector).forEach(element => {
+    element.classList.toggle("hidden", hidden);
+  });
+}
+
+function showAdminMode() {
+  setElementHidden(".topbar", true);
+  setElementHidden(".hero", true);
+  setElementHidden("footer", true);
+
+  hide("request-panel");
+  hide("receipt");
+}
+
+function showPublicMode() {
+  setElementHidden(".topbar", false);
+  setElementHidden(".hero", false);
+  setElementHidden("footer", false);
+
+  hide("dashboard");
+  hide("admin-login");
+  hide("receipt");
+
+  show("request-panel");
+}
+
+// ==========================================
 // ACOMPANHAMENTO DA FILA
 // ==========================================
 
@@ -182,6 +213,81 @@ function stopQueueUpdates() {
 }
 
 // ==========================================
+// CONSULTAR CHAMADO EXISTENTE PELO WHATSAPP
+// ==========================================
+
+async function findExistingTicket(phone) {
+  const { data, error } = await db.rpc(
+    "get_existing_ticket_by_phone",
+    {
+      p_phone: phone
+    }
+  );
+
+  if (error) {
+    console.error("Erro ao consultar chamado existente:", error);
+    throw error;
+  }
+
+  return Array.isArray(data) ? data[0] || null : null;
+}
+
+// ==========================================
+// MOSTRAR CHAMADO JÁ EXISTENTE
+// ==========================================
+
+async function showExistingTicket(ticket) {
+  stopQueueUpdates();
+
+  $("ticket-number").textContent = ticket.ticket_code;
+
+  const element = createQueueElement();
+
+  if (ticket.ticket_status === "waiting") {
+    $("receipt-text").textContent =
+      "Você já está na fila! Seu número já possui um chamado aguardando atendimento.";
+
+    if (element) {
+      element.innerHTML = `
+        <strong style="font-size:17px;">
+          📋 Você já está na fila!
+        </strong>
+        <p>Recuperamos sua solicitação anterior.</p>
+      `;
+    }
+
+    hide("request-panel");
+    show("receipt");
+
+    startQueueUpdates(ticket.ticket_code);
+
+  } else if (ticket.ticket_status === "active") {
+    $("receipt-text").textContent =
+      "Você já está em atendimento! Não é necessário abrir outro chamado.";
+
+    if (element) {
+      element.innerHTML = `
+        <strong style="font-size:17px;">
+          ✅ Seu atendimento já foi iniciado!
+        </strong>
+        <p>Seu chamado está em andamento com a equipe de suporte.</p>
+        <p>Protocolo: <strong>${ticket.ticket_code}</strong></p>
+      `;
+    }
+
+    hide("request-panel");
+    show("receipt");
+  }
+  
+  $("request-form").reset();
+
+  window.scrollTo({
+    top: 0,
+    behavior: "smooth"
+  });
+}
+
+// ==========================================
 // GERAR PROTOCOLO
 // ==========================================
 
@@ -228,11 +334,21 @@ $("request-form").addEventListener("submit", async (e) => {
   const button = e.submitter;
 
   button.disabled = true;
-  button.textContent = "ENVIANDO...";
-
-  const ticketCode = generateTicketCode();
+  button.textContent = "VERIFICANDO...";
 
   try {
+    // PRIMEIRO: VERIFICAR SE JÁ EXISTE CHAMADO ABERTO
+    const existingTicket = await findExistingTicket(phone);
+
+    if (existingTicket) {
+      await showExistingTicket(existingTicket);
+      return;
+    }
+
+    button.textContent = "ENVIANDO...";
+
+    const ticketCode = generateTicketCode();
+
     const { error } = await db
       .from("support_requests")
       .insert({
@@ -244,6 +360,18 @@ $("request-form").addEventListener("submit", async (e) => {
 
     if (error) {
       console.error("Erro ao registrar chamado:", error);
+
+      // TRATAR DUPLICIDADE CASO OUTRA SOLICITAÇÃO
+      // TENHA SIDO CRIADA AO MESMO TEMPO
+      if (error.code === "23505") {
+        const duplicate = await findExistingTicket(phone);
+
+        if (duplicate) {
+          await showExistingTicket(duplicate);
+          return;
+        }
+      }
+
       toast("Não foi possível registrar. Tente novamente.");
       return;
     }
@@ -253,12 +381,20 @@ $("request-form").addEventListener("submit", async (e) => {
     $("receipt-text").textContent =
       "Sua solicitação foi registrada. Guarde o protocolo abaixo.";
 
+    const element = createQueueElement();
+
+    if (element) {
+      element.innerHTML = `
+        <strong>✅ Solicitação registrada!</strong>
+        <p>Acompanhe sua posição na fila abaixo.</p>
+      `;
+    }
+
     hide("request-panel");
     show("receipt");
 
     $("request-form").reset();
 
-    // INICIAR ACOMPANHAMENTO DA POSIÇÃO
     startQueueUpdates(ticketCode);
 
     window.scrollTo({
@@ -292,6 +428,7 @@ $("new-request").addEventListener("click", () => {
 // ==========================================
 
 $("admin-open").addEventListener("click", () => {
+  showAdminMode();
   show("admin-login");
 
   $("admin-login").scrollIntoView({
@@ -300,7 +437,7 @@ $("admin-open").addEventListener("click", () => {
 });
 
 $("close-admin").addEventListener("click", () => {
-  hide("admin-login");
+  showPublicMode();
 });
 
 // LOGIN ADM
@@ -322,8 +459,6 @@ $("login-form").addEventListener("submit", async (e) => {
     return;
   }
 
-  hide("admin-login");
-
   await loadDashboard();
 });
 
@@ -341,8 +476,11 @@ $("logout").addEventListener("click", async () => {
 
   selectedStatus = null;
 
-  hide("dashboard");
-  show("admin-login");
+  stopQueueUpdates();
+
+  showPublicMode();
+
+  toast("Você saiu do painel administrativo.");
 });
 
 // ATUALIZAR
@@ -392,6 +530,8 @@ window.selectCategory = selectCategory;
 // ==========================================
 
 async function loadDashboard() {
+  showAdminMode();
+
   const {
     data: { user }
   } = await db.auth.getUser();
@@ -410,12 +550,14 @@ async function loadDashboard() {
   if (allowErr || !allowed) {
     await db.auth.signOut();
 
+    showPublicMode();
+
     toast("Esta conta não tem permissão de administrador.");
     return;
   }
 
-  show("dashboard");
   hide("admin-login");
+  show("dashboard");
 
   await renderRequests();
 
@@ -702,8 +844,4 @@ window.changeStatus = async (id, status) => {
     data: { session }
   } = await db.auth.getSession();
 
-  if (session) {
-    await loadDashboard();
-  }
-})();
-    
+  if (
