@@ -600,3 +600,28 @@ footer {
     padding: 30px 15px;
   }
 }
+/* DESTAQUE DA POSIÇÃO NA FILA */
+#queue-position {
+  display: block;
+  margin: 22px 0;
+  padding: 22px 16px;
+  background: linear-gradient(135deg, #172554, #312e81);
+  border: 2px solid #818cf8;
+  border-radius: 16px;
+  color: #ffffff;
+  text-align: center;
+  font-size: 25px;
+  font-weight: 900;
+  line-height: 1.5;
+  box-shadow: 0 8px 25px rgba(49, 46, 129, 0.25);
+}
+
+#queue-position::before {
+  content: "📍 SUA POSIÇÃO NA FILA";
+  display: block;
+  margin-bottom: 8px;
+  color: #c7d2fe;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+}
