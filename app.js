@@ -1,33 +1,28 @@
 
-// ==========================================
-// CENTRAL DE SUPORTE - TH ADM
-// ==========================================
-
 const SUPABASE_URL = "https://whypuwuefrmlvjbiztgz.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_lHzTnELE7rOHySZi275mfw_L6FPisnO";
 
-const db = window.supabase.createClient(
-  SUPABASE_URL,
-  SUPABASE_ANON_KEY
-);
+const PIX_KEY = "0a8a193a-a7b6-4179-8ac5-42f5bf43fce4";
+const PIX_NAME = "MATHEUS HENRIQUE DA COSTA";
+const PIX_CITY = "ANANINDEUA";
+const PIX_AMOUNT = "2.00";
 
-const $ = (id) => document.getElementById(id);
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const $ = id => document.getElementById(id);
 
 let allRequests = [];
 let currentFilter = "waiting";
 let refreshTimer = null;
 let toastTimer = null;
+let pendingRequest = null;
 
 const categoryNames = {
+  payment_pending: "Aguardando pagamento",
   waiting: "Aguardando",
   active: "Em andamento",
   done: "Concluídos",
   cancelled: "Cancelados"
 };
-
-// ==========================================
-// FUNÇÕES GERAIS
-// ==========================================
 
 function setHidden(element, hidden) {
   if (element) element.classList.toggle("hidden", hidden);
@@ -92,9 +87,12 @@ function showPublicMode() {
   setHidden(document.querySelector("footer"), false);
 
   setHidden($("request-panel"), false);
+  setHidden($("payment-panel"), true);
   setHidden($("receipt"), true);
   setHidden($("admin-login"), true);
   setHidden($("dashboard"), true);
+
+  clearInterval(refreshTimer);
 }
 
 function showAdminMode() {
@@ -103,17 +101,15 @@ function showAdminMode() {
   setHidden(document.querySelector("footer"), true);
 
   setHidden($("request-panel"), true);
+  setHidden($("payment-panel"), true);
   setHidden($("receipt"), true);
   setHidden($("dashboard"), true);
   setHidden($("admin-login"), false);
 }
 
-// ==========================================
-// COMPROVANTE DO CHAMADO
-// ==========================================
-
 function showReceipt(title, message, protocol, position = null) {
   setHidden($("request-panel"), true);
+  setHidden($("payment-panel"), true);
   setHidden($("receipt"), false);
 
   $("receipt-title").textContent = title;
@@ -125,8 +121,6 @@ function showReceipt(title, message, protocol, position = null) {
   if (!positionElement) {
     positionElement = document.createElement("p");
     positionElement.id = "queue-position";
-    positionElement.className = "fine";
-
     $("ticket-number").parentElement.appendChild(positionElement);
   }
 
@@ -145,6 +139,91 @@ function showReceipt(title, message, protocol, position = null) {
     block: "center"
   });
 }
+
+// ==========================================
+// PIX - CÓDIGO BR CODE E QR CODE
+// ==========================================
+
+function pixField(id, value) {
+  return id + String(value.length).padStart(2, "0") + value;
+}
+
+function crc16(payload) {
+  let crc = 0xFFFF;
+
+  for (let i = 0; i < payload.length; i++) {
+    crc ^= payload.charCodeAt(i) << 8;
+
+    for (let j = 0; j < 8; j++) {
+      if (crc & 0x8000) {
+        crc = (crc << 1) ^ 0x1021;
+      } else {
+        crc <<= 1;
+      }
+
+      crc &= 0xFFFF;
+    }
+  }
+
+  return crc.toString(16).toUpperCase().padStart(4, "0");
+}
+
+function generatePixPayload() {
+  const merchantAccount =
+    pixField("00", "BR.GOV.BCB.PIX") +
+    pixField("01", PIX_KEY);
+
+  const additionalData = pixField("05", "***");
+
+  let payload =
+    pixField("00", "01") +
+    pixField("01", "12") +
+    pixField("26", merchantAccount) +
+    pixField("52", "0000") +
+    pixField("53", "986") +
+    pixField("54", PIX_AMOUNT) +
+    pixField("58", "BR") +
+    pixField("59", PIX_NAME.substring(0, 25)) +
+    pixField("60", PIX_CITY.substring(0, 15)) +
+    pixField("62", additionalData) +
+    "6304";
+
+  payload += crc16(payload);
+
+  return payload;
+}
+
+function renderPixQr() {
+  const container = $("pix-qrcode");
+
+  if (!container) return;
+
+  container.innerHTML = "";
+
+  if (typeof QRCode === "undefined") {
+    container.textContent =
+      "QR Code indisponível. Utilize a chave Pix abaixo.";
+    return;
+  }
+
+  new QRCode(container, {
+    text: generatePixPayload(),
+    width: 190,
+    height: 190,
+    correctLevel: QRCode.CorrectLevel.M
+  });
+}
+
+$("copy-pix").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(PIX_KEY);
+    showToast("Chave Pix copiada!");
+  } catch (error) {
+    $("pix-key").select();
+    document.execCommand("copy");
+    showToast("Chave Pix copiada!");
+  }
+});
 
 // ==========================================
 // CONSULTAR CHAMADO EXISTENTE
@@ -173,14 +252,18 @@ async function findExistingTicket(phone) {
   };
 }
 
-// ==========================================
-// MENSAGEM DE CHAMADO EXISTENTE
-// ==========================================
-
 function showExistingTicket(ticket) {
-  const isActive = ticket.ticket_status === "active";
+  if (ticket.payment_status === "pending") {
+    showReceipt(
+      "Pagamento em análise",
+      "Já recebemos um chamado com esse número. O comprovante está aguardando conferência pelo ADM. Não envie outro pagamento.",
+      ticket.ticket_code
+    );
 
-  if (isActive) {
+    return;
+  }
+
+  if (ticket.ticket_status === "active") {
     showReceipt(
       "Seu chamado está em andamento!",
       "Seu chamado já está em atendimento pela equipe. Aguarde o retorno de um ADM.",
@@ -191,18 +274,18 @@ function showExistingTicket(ticket) {
   }
 
   showReceipt(
-    "⚠️ ATENÇÃO! Você já está na fila!",
-    "Você já está aguardando na fila. Aguarde que algum ADM irá responder em breve. Não é necessário abrir outro chamado.",
+    "Você já está na fila!",
+    "Seu pagamento foi aprovado e seu chamado está aguardando atendimento. Não é necessário abrir outro chamado.",
     ticket.ticket_code,
     ticket.queue_position
   );
 }
 
 // ==========================================
-// CADASTRO DE CHAMADO
+// ETAPA 1 - DADOS DO CHAMADO
 // ==========================================
 
-$("request-form").addEventListener("submit", async (event) => {
+$("request-form").addEventListener("submit", async event => {
   event.preventDefault();
 
   const button = $("request-form").querySelector('button[type="submit"]');
@@ -227,10 +310,9 @@ $("request-form").addEventListener("submit", async (event) => {
   }
 
   button.disabled = true;
-  button.textContent = "REGISTRANDO...";
+  button.textContent = "VERIFICANDO...";
 
   try {
-    // VERIFICA SE JÁ EXISTE CHAMADO ABERTO
     const existing = await findExistingTicket(phone);
 
     if (existing) {
@@ -238,62 +320,157 @@ $("request-form").addEventListener("submit", async (event) => {
       return;
     }
 
-    // GERA O PROTOCOLO
+    pendingRequest = {
+      phone,
+      reason
+    };
+
+    setHidden($("request-panel"), true);
+    setHidden($("payment-panel"), false);
+
+    renderPixQr();
+
+    $("payment-panel").scrollIntoView({
+      behavior: "smooth",
+      block: "center"
+    });
+
+  } catch (error) {
+    console.error(error);
+    showToast("Não foi possível verificar seu número. Tente novamente.");
+
+  } finally {
+    button.disabled = false;
+    button.innerHTML = originalText;
+  }
+});
+
+$("back-to-request").addEventListener("click", () => {
+  setHidden($("payment-panel"), true);
+  setHidden($("request-panel"), false);
+});
+
+// ==========================================
+// ETAPA 2 - ENVIO DO COMPROVANTE
+// ==========================================
+
+$("payment-form").addEventListener("submit", async event => {
+  event.preventDefault();
+
+  if (!pendingRequest) {
+    showToast("Preencha os dados do chamado novamente.");
+    return;
+  }
+
+  const file = $("payment-proof").files[0];
+  const button = $("payment-form").querySelector('button[type="submit"]');
+  const originalText = button.innerHTML;
+
+  if (!file) {
+    showToast("Selecione o comprovante do Pix.");
+    return;
+  }
+
+  const allowedTypes = [
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "application/pdf"
+  ];
+
+  if (!allowedTypes.includes(file.type)) {
+    showToast("Formato não permitido. Envie JPG, PNG, WEBP ou PDF.");
+    return;
+  }
+
+  if (file.size > 5 * 1024 * 1024) {
+    showToast("O arquivo ultrapassa o limite de 5 MB.");
+    return;
+  }
+
+  button.disabled = true;
+  button.textContent = "ENVIANDO COMPROVANTE...";
+
+  let uploadedPath = null;
+
+  try {
+    const existing = await findExistingTicket(pendingRequest.phone);
+
+    if (existing) {
+      pendingRequest = null;
+      showExistingTicket(existing);
+      return;
+    }
+
+    const extension = file.name.split(".").pop().toLowerCase();
+    const randomId = crypto.randomUUID();
+
+    const filePath = `proofs/${randomId}.${extension}`;
+
+    const { error: uploadError } = await db.storage
+      .from("payment-proofs")
+      .upload(filePath, file, {
+        contentType: file.type,
+        upsert: false
+      });
+
+    if (uploadError) throw uploadError;
+
+    uploadedPath = filePath;
+
     const ticketCode = generateTicketCode();
 
-    // REGISTRA O CHAMADO
-    const { error } = await db
+    const { error: insertError } = await db
       .from("support_requests")
       .insert({
         ticket_code: ticketCode,
-        phone,
-        reason,
-        status: "waiting"
+        phone: pendingRequest.phone,
+        reason: pendingRequest.reason,
+        status: "waiting",
+        payment_status: "pending",
+        payment_proof_path: filePath
       });
 
-    if (error) {
-      // TRATA TENTATIVA DUPLICADA
-      if (error.code === "23505") {
-        const duplicate = await findExistingTicket(phone);
+    if (insertError) {
+      if (insertError.code === "23505") {
+        const duplicate = await findExistingTicket(pendingRequest.phone);
 
         if (duplicate) {
+          pendingRequest = null;
           showExistingTicket(duplicate);
           return;
         }
       }
 
-      throw error;
+      throw insertError;
     }
 
-    // CONSULTA A POSIÇÃO DO CHAMADO RECÉM-CRIADO
-    let newPosition = 0;
-
-    try {
-      const newTicket = await findExistingTicket(phone);
-
-      if (newTicket) {
-        newPosition = Number(newTicket.queue_position) || 0;
-      }
-    } catch (lookupError) {
-      console.error(
-        "Chamado registrado, mas não foi possível consultar a posição:",
-        lookupError
-      );
-    }
-
-    // MOSTRA O COMPROVANTE COM A POSIÇÃO
-    showReceipt(
-      "Você entrou na fila!",
-      "✅ Seu chamado foi registrado com sucesso! Você entrou na fila de atendimento. Aguarde que um ADM irá responder em breve.",
-      ticketCode,
-      newPosition
-    );
+    pendingRequest = null;
 
     $("request-form").reset();
+    $("payment-form").reset();
+
+    showReceipt(
+      "Comprovante enviado!",
+      "Seu comprovante foi enviado para análise. Seu chamado ainda não entrou na fila. Aguarde a conferência do pagamento pelo ADM.",
+      ticketCode
+    );
 
   } catch (error) {
-    console.error("Erro ao registrar chamado:", error);
-    showToast("Não foi possível registrar. Tente novamente.");
+    console.error("Erro no envio do comprovante:", error);
+
+    if (uploadedPath) {
+      await db.storage
+        .from("payment-proofs")
+        .remove([uploadedPath]);
+    }
+
+    showToast(
+      error.code === "23505"
+        ? "Já existe um chamado aberto com esse número."
+        : "Não foi possível enviar. Verifique sua conexão e tente novamente."
+    );
+
   } finally {
     button.disabled = false;
     button.innerHTML = originalText;
@@ -305,7 +482,10 @@ $("request-form").addEventListener("submit", async (event) => {
 // ==========================================
 
 $("new-request").addEventListener("click", () => {
+  pendingRequest = null;
+
   setHidden($("receipt"), true);
+  setHidden($("payment-panel"), true);
   setHidden($("request-panel"), false);
 
   $("request-panel").scrollIntoView({
@@ -316,9 +496,6 @@ $("new-request").addEventListener("click", () => {
 
 $("admin-open").addEventListener("click", () => {
   showAdminMode();
-
-  $("admin-login").classList.remove("hidden");
-  $("dashboard").classList.add("hidden");
 
   $("admin-login").scrollIntoView({
     behavior: "smooth",
@@ -332,7 +509,7 @@ $("close-admin").addEventListener("click", showPublicMode);
 // LOGIN ADMINISTRATIVO
 // ==========================================
 
-$("login-form").addEventListener("submit", async (event) => {
+$("login-form").addEventListener("submit", async event => {
   event.preventDefault();
 
   const button = $("login-form").querySelector('button[type="submit"]');
@@ -357,6 +534,7 @@ $("login-form").addEventListener("submit", async (event) => {
   } catch (error) {
     console.error("Erro no login:", error);
     showToast("E-mail ou senha incorretos, ou acesso não autorizado.");
+
   } finally {
     button.disabled = false;
     button.innerHTML = originalText;
@@ -466,7 +644,7 @@ function updateDashboardCounts() {
     today.getDate() + 1
   );
 
-  const completedToday = allRequests.filter((request) => {
+  const completedToday = allRequests.filter(request => {
     if (request.status !== "done" || !request.updated_at) return false;
 
     const updated = new Date(request.updated_at);
@@ -477,8 +655,13 @@ function updateDashboardCounts() {
   $("total-count").textContent = allRequests.length;
   $("today-count").textContent = completedToday;
 
+  $("payment-pending-count").textContent =
+    allRequests.filter(r => r.payment_status === "pending").length;
+
   $("waiting-count").textContent =
-    allRequests.filter(r => r.status === "waiting").length;
+    allRequests.filter(r =>
+      r.status === "waiting" && r.payment_status === "approved"
+    ).length;
 
   $("active-count").textContent =
     allRequests.filter(r => r.status === "active").length;
@@ -507,6 +690,7 @@ window.selectCategory = function(category) {
   });
 
   $("filter-title").textContent = categoryNames[category];
+
   $("filter-description").textContent =
     `Exibindo chamados: ${categoryNames[category].toLowerCase()}.`;
 
@@ -514,7 +698,81 @@ window.selectCategory = function(category) {
 };
 
 // ==========================================
-// CARTÕES DE CHAMADOS
+// COMPROVANTE - VISUALIZAÇÃO PELO ADM
+// ==========================================
+
+async function openPaymentProof(request) {
+  if (!request.payment_proof_path) {
+    showToast("Este chamado não possui comprovante.");
+    return;
+  }
+
+  try {
+    const { data, error } = await db.storage
+      .from("payment-proofs")
+      .createSignedUrl(request.payment_proof_path, 60);
+
+    if (error) throw error;
+
+    window.open(data.signedUrl, "_blank");
+
+  } catch (error) {
+    console.error("Erro ao abrir comprovante:", error);
+    showToast("Não foi possível abrir o comprovante.");
+  }
+}
+
+// ==========================================
+// APROVAR OU REJEITAR PAGAMENTO
+// ==========================================
+
+async function reviewPayment(request, decision) {
+  if (!["approved", "rejected"].includes(decision)) return;
+
+  const confirmation = decision === "approved"
+    ? "Confirma que verificou o recebimento real de R$ 2,00 no Nubank e deseja aprovar este chamado?"
+    : "Deseja rejeitar este comprovante? O chamado será cancelado.";
+
+  if (!window.confirm(confirmation)) return;
+
+  const { data: userData, error: userError } = await db.auth.getUser();
+
+  if (userError || !userData.user) {
+    showToast("Sessão administrativa não encontrada.");
+    return;
+  }
+
+  const newStatus = decision === "approved" ? "waiting" : "cancelled";
+
+  const { error } = await db
+    .from("support_requests")
+    .update({
+      payment_status: decision,
+      status: newStatus,
+      payment_reviewed_at: new Date().toISOString(),
+      payment_reviewed_by: userData.user.id,
+      updated_at: new Date().toISOString()
+    })
+    .eq("id", request.id)
+    .eq("payment_status", "pending");
+
+  if (error) {
+    console.error("Erro ao revisar pagamento:", error);
+    showToast("Não foi possível atualizar o pagamento.");
+    return;
+  }
+
+  showToast(
+    decision === "approved"
+      ? "Pagamento aprovado! Chamado liberado para a fila."
+      : "Pagamento rejeitado. Chamado cancelado."
+  );
+
+  await loadRequests();
+}
+
+// ==========================================
+// CARTÕES DOS CHAMADOS
 // ==========================================
 
 function createRequestCard(request) {
@@ -528,8 +786,15 @@ function createRequestCard(request) {
   protocol.textContent = request.ticket_code || "Sem protocolo";
 
   const status = document.createElement("span");
-  status.className = `status status-${request.status}`;
-  status.textContent = categoryNames[request.status] || request.status;
+  status.className = `status ${
+    request.payment_status === "pending"
+      ? "payment-pending"
+      : request.status
+  }`;
+
+  status.textContent = request.payment_status === "pending"
+    ? "Pagamento pendente"
+    : categoryNames[request.status] || request.status;
 
   header.append(protocol, status);
 
@@ -545,207 +810,6 @@ function createRequestCard(request) {
   const actions = document.createElement("div");
   actions.className = "request-actions";
 
-  if (request.status === "waiting") {
-    const startButton = document.createElement("button");
-    startButton.className = "primary";
-    startButton.type = "button";
-    startButton.textContent = "Iniciar atendimento";
-
-    startButton.addEventListener("click", () => {
-      changeStatus(request, "active", true);
-    });
-
-    const cancelButton = document.createElement("button");
-    cancelButton.className = "secondary";
-    cancelButton.type = "button";
-    cancelButton.textContent = "Cancelar";
-
-    cancelButton.addEventListener("click", () => {
-      changeStatus(request, "cancelled");
-    });
-
-    actions.append(startButton, cancelButton);
-  }
-
-  if (request.status === "active") {
-    const whatsappButton = document.createElement("button");
-    whatsappButton.className = "secondary";
-    whatsappButton.type = "button";
-    whatsappButton.textContent = "Abrir WhatsApp";
-
-    whatsappButton.addEventListener("click", () => openWhatsApp(request));
-
-    const doneButton = document.createElement("button");
-    doneButton.className = "primary";
-    doneButton.type = "button";
-    doneButton.textContent = "Concluir atendimento";
-
-    doneButton.addEventListener("click", () => {
-      changeStatus(request, "done");
-    });
-
-    const cancelButton = document.createElement("button");
-    cancelButton.className = "secondary";
-    cancelButton.type = "button";
-    cancelButton.textContent = "Cancelar chamado";
-
-    cancelButton.addEventListener("click", () => {
-      changeStatus(request, "cancelled");
-    });
-
-    actions.append(whatsappButton, doneButton, cancelButton);
-  }
-
-  card.append(header, phone, reason, date, actions);
-
-  return card;
-}
-
-// ==========================================
-// EXIBIR LISTA
-// ==========================================
-
-function renderRequests() {
-  const list = $("requests-list");
-  if (!list) return;
-
-  list.innerHTML = "";
-
-  const filtered = allRequests.filter(
-    request => request.status === currentFilter
-  );
-
-  if (filtered.length === 0) {
-    const empty = document.createElement("p");
-    empty.className = "fine";
-    empty.textContent = "Nenhum chamado nesta categoria.";
-    list.appendChild(empty);
-    return;
-  }
-
-  filtered.forEach(request => {
-    list.appendChild(createRequestCard(request));
-  });
-}
-
-// ==========================================
-// WHATSAPP
-// ==========================================
-
-function createWhatsAppMessage(request) {
-  return `👋 Olá! Tudo bem? Aqui é da equipe de suporte.
-
-Recebemos sua solicitação pela Central de Suporte.
-
-📋 *DADOS DA SOLICITAÇÃO*
-🎫 *Protocolo:* ${request.ticket_code}
-📝 *Motivo:* ${request.reason}
-
-⚠️ *ATENÇÃO — INATIVIDADE*
-Pedimos que responda em até 5 minutos para que possamos dar continuidade ao atendimento.
-
-Caso não haja resposta, o ADM poderá encerrar o chamado por inatividade. Se precisar de mais tempo, basta nos avisar.
-
-📌 *ORIENTAÇÕES*
-• Aguarde o atendimento da equipe.
-• Evite enviar mensagens repetidas.
-• Explique sua situação com clareza.
-
-*CENTRAL DE SUPORTE — TH ADM 🦖*`;
-}
-
-function openWhatsApp(request) {
-  const phone = normalizePhone(request.phone);
-
-  if (!phone) {
-    showToast("Número de WhatsApp inválido.");
-    return;
-  }
-
-  const message = createWhatsAppMessage(request);
-
-  const url =
-    `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
-
-  window.open(url, "_blank");
-}
-
-// ==========================================
-// ALTERAR STATUS
-// ==========================================
-
-async function changeStatus(request, newStatus, openChat = false) {
-  if (!["waiting", "active", "done", "cancelled"].includes(newStatus)) {
-    return;
-  }
-
-  if (openChat) {
-    openWhatsApp(request);
-  }
-
-  const { error } = await db
-    .from("support_requests")
-    .update({
-      status: newStatus,
-      updated_at: new Date().toISOString()
-    })
-    .eq("id", request.id);
-
-  if (error) {
-    console.error("Erro ao alterar status:", error);
-    showToast("Não foi possível atualizar o chamado.");
-    return;
-  }
-
-  showToast(
-    newStatus === "active"
-      ? "Atendimento iniciado."
-      : newStatus === "done"
-        ? "Chamado concluído."
-        : "Chamado cancelado."
-  );
-
-  await loadRequests();
-}
-
-// ==========================================
-// ATUALIZAR E SAIR
-// ==========================================
-
-$("refresh").addEventListener("click", async () => {
-  await loadRequests();
-  showToast("Painel atualizado.");
-});
-
-$("logout").addEventListener("click", async () => {
-  clearInterval(refreshTimer);
-
-  await db.auth.signOut();
-
-  $("login-form").reset();
-  showPublicMode();
-
-  showToast("Você saiu do painel administrativo.");
-});
-
-// ==========================================
-// VERIFICAR SESSÃO
-// ==========================================
-
-async function checkSession() {
-  const { data, error } = await db.auth.getSession();
-
-  if (error || !data.session) {
-    showPublicMode();
-    return;
-  }
-
-  await loadDashboard(data.session.user);
-}
-
-// ==========================================
-// INICIALIZAÇÃO
-// ==========================================
-
-showPublicMode();
-checkSession();
+  if (request.payment_status === "pending") {
+    const proofButton = document.createElement("button");
+    proofButton.cla
