@@ -108,6 +108,10 @@ function showAdminMode() {
   setHidden($("admin-login"), false);
 }
 
+// ==========================================
+// COMPROVANTE DO CHAMADO
+// ==========================================
+
 function showReceipt(title, message, protocol, position = null) {
   setHidden($("request-panel"), true);
   setHidden($("receipt"), false);
@@ -126,7 +130,7 @@ function showReceipt(title, message, protocol, position = null) {
   }
 
   if (position !== null && position > 0) {
-    positionElement.textContent = `Sua posição na fila: ${position}º lugar`;
+    positionElement.textContent = `${position}º LUGAR`;
     setHidden(positionElement, false);
   } else {
     positionElement.textContent = "";
@@ -206,7 +210,6 @@ $("request-form").addEventListener("submit", async (event) => {
   button.textContent = "REGISTRANDO...";
 
   try {
-    // Verifica se já existe um chamado aberto.
     const existing = await findExistingTicket(phone);
 
     if (existing) {
@@ -238,8 +241,6 @@ $("request-form").addEventListener("submit", async (event) => {
       throw error;
     }
 
-    // Consulta novamente para descobrir a posição
-    // do chamado recém-cadastrado.
     const newTicket = await findExistingTicket(phone);
 
     if (newTicket) {
@@ -712,4 +713,3 @@ async function checkSession() {
 
 showPublicMode();
 checkSession();
-    
