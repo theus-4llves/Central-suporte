@@ -4,7 +4,7 @@ const SUPABASE_ANON_KEY = "sb_publishable_lHzTnELE7rOHySZi275mfw_L6FPisnO";
 
 const PIX_KEY = "0a8a193a-a7b6-4179-8ac5-42f5bf43fce4";
 const PIX_NAME = "MATHEUS HENRIQUE DA COSTA";
-const PIX_CITY = "ANANINDEUA";
+const PIX_CITY = "BALNEARIO CAMBORIU";
 const PIX_AMOUNT = "2.00";
 
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
@@ -772,6 +772,42 @@ async function reviewPayment(request, decision) {
 }
 
 // ==========================================
+// MENSAGEM AUTOMÁTICA DO WHATSAPP
+// ==========================================
+
+function createWhatsAppMessage(request) {
+  return `👋 Olá! Tudo bem? Aqui é da equipe de suporte.
+
+Recebemos sua solicitação pela Central de Suporte.
+
+📋 DADOS DA SOLICITAÇÃO
+🎫 Protocolo: ${request.ticket_code}
+📝 Motivo: ${request.reason}
+
+⚠️ ATENÇÃO — INATIVIDADE
+Pedimos que responda em até 5 minutos para que possamos dar continuidade ao atendimento.
+
+Caso não haja resposta, o ADM poderá encerrar o chamado por inatividade. Se precisar de mais tempo, basta nos avisar.
+
+📌 ORIENTAÇÕES
+• Aguarde o atendimento da equipe.
+• Evite enviar mensagens repetidas.
+• Explique sua situação com clareza.
+
+CENTRAL DE SUPORTE — TH ADM 🦖`;
+}
+
+function openWhatsApp(request, target = "_blank") {
+  const phone = normalizePhone(request.phone);
+  const message = createWhatsAppMessage(request);
+
+  const url =
+    `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+
+  return window.open(url, target);
+}
+
+// ==========================================
 // CARTÕES DOS CHAMADOS
 // ==========================================
 
@@ -812,94 +848,105 @@ function createRequestCard(request) {
 
   if (request.payment_status === "pending") {
     const proofButton = document.createElement("button");
-    
-proofButton.textContent = "VER COMPROVANTE";
-proofButton.addEventListener("click", () => openPaymentProof(request));
-actions.appendChild(proofButton);
+    proofButton.textContent = "VER COMPROVANTE";
+    proofButton.addEventListener("click", () => openPaymentProof(request));
+    actions.appendChild(proofButton);
 
-const approveButton = document.createElement("button");
-approveButton.textContent = "APROVAR PAGAMENTO";
-approveButton.className = "primary";
-approveButton.addEventListener("click", () => reviewPayment(request, "approved"));
-actions.appendChild(approveButton);
+    const approveButton = document.createElement("button");
+    approveButton.textContent = "APROVAR PAGAMENTO";
+    approveButton.className = "primary";
+    approveButton.addEventListener("click", () => reviewPayment(request, "approved"));
+    actions.appendChild(approveButton);
 
-const rejectButton = document.createElement("button");
-rejectButton.textContent = "REJEITAR PAGAMENTO";
-rejectButton.className = "danger";
-rejectButton.addEventListener("click", () => reviewPayment(request, "rejected"));
-actions.appendChild(rejectButton);
+    const rejectButton = document.createElement("button");
+    rejectButton.textContent = "REJEITAR PAGAMENTO";
+    rejectButton.className = "danger";
+    rejectButton.addEventListener("click", () => reviewPayment(request, "rejected"));
+    actions.appendChild(rejectButton);
 
-} else {
-  if (request.status === "waiting") {
-    const startButton = document.createElement("button");
-    startButton.textContent = "INICIAR ATENDIMENTO";
-    startButton.className = "primary";
+  } else {
+    if (request.status === "waiting") {
+      const startButton = document.createElement("button");
+      startButton.textContent = "INICIAR ATENDIMENTO";
+      startButton.className = "primary";
 
     startButton.addEventListener("click", async () => {
-      const { error } = await db
-        .from("support_requests")
-        .update({
-          status: "active",
-          updated_at: new Date().toISOString()
-        })
-        .eq("id", request.id);
+        // Abre uma janela durante o clique para evitar bloqueio de pop-up.
+        const whatsappWindow = window.open("about:blank", "_blank");
 
-      if (error) {
-        showToast("Não foi possível iniciar o atendimento.");
-        return;
-      }
+        const { error } = await db
+          .from("support_requests")
+          .update({
+            status: "active",
+            updated_at: new Date().toISOString()
+          })
+          .eq("id", request.id);
 
-      const phone = normalizePhone(request.phone);
-      window.open(`https://wa.me/${phone}`, "_blank");
+        if (error) {
+          if (whatsappWindow) whatsappWindow.close();
 
-      await loadRequests();
-    });
+          console.error("Erro ao iniciar atendimento:", error);
+          showToast("Não foi possível iniciar o atendimento.");
+          return;
+        }
 
-    actions.appendChild(startButton);
+        const phoneNumber = normalizePhone(request.phone);
+        const message = createWhatsAppMessage(request);
+
+        const whatsappUrl =
+          `https://wa.me/${phoneNumber}?text=${encodeURIComponent(message)}`;
+
+        if (whatsappWindow) {
+          whatsappWindow.location.href = whatsappUrl;
+        } else {
+          showToast("Pop-up bloqueado. Use ABRIR WHATSAPP no chamado.");
+        }
+
+        await loadRequests();
+      });
+
+      actions.appendChild(startButton);
+    }
+
+    if (request.status === "active") {
+      const doneButton = document.createElement("button");
+      doneButton.textContent = "FINALIZAR CHAMADO";
+      doneButton.className = "primary";
+
+      doneButton.addEventListener("click", async () => {
+        const { error } = await db
+          .from("support_requests")
+          .update({
+            status: "done",
+            updated_at: new Date().toISOString()
+          })
+          .eq("id", request.id);
+
+        if (error) {
+          showToast("Não foi possível finalizar o atendimento.");
+          return;
+        }
+
+        showToast("Chamado finalizado!");
+        await loadRequests();
+      });
+
+      actions.appendChild(doneButton);
+
+      const whatsappButton = document.createElement("button");
+      whatsappButton.textContent = "ABRIR WHATSAPP";
+      whatsappButton.addEventListener("click", () => {
+        openWhatsApp(request);
+      });
+
+      actions.appendChild(whatsappButton);
+    }
   }
 
-  if (request.status === "active") {
-    const doneButton = document.createElement("button");
-    doneButton.textContent = "FINALIZAR CHAMADO";
-    doneButton.className = "primary";
+  card.append(header, phone, reason, date, actions);
 
-    doneButton.addEventListener("click", async () => {
-      const { error } = await db
-        .from("support_requests")
-        .update({
-          status: "done",
-          updated_at: new Date().toISOString()
-        })
-        .eq("id", request.id);
-
-      if (error) {
-        showToast("Não foi possível finalizar o chamado.");
-        return;
-      }
-
-      showToast("Chamado finalizado!");
-      await loadRequests();
-    });
-
-    actions.appendChild(doneButton);
-
-    const whatsappButton = document.createElement("button");
-    whatsappButton.textContent = "ABRIR WHATSAPP";
-    whatsappButton.addEventListener("click", () => {
-      window.open(
-        `https://wa.me/${normalizePhone(request.phone)}`,
-        "_blank"
-      );
-    });
-
-    actions.appendChild(whatsappButton);
-  }
-}
-
-card.append(header, phone, reason, date, actions);
-
-return card;
-}
+  return card;
+          }
 
 // ==========================================
 // EXIBIR CHAMADOS
@@ -911,7 +958,7 @@ function renderRequests() {
 
   container.innerHTML = "";
 
-  let filtered = allRequests.filter(request => {
+  const filtered = allRequests.filter(request => {
     if (currentFilter === "payment_pending") {
       return request.payment_status === "pending";
     }
@@ -972,7 +1019,7 @@ $("logout").addEventListener("click", async () => {
     return;
   }
 
-  allRequests = [];
+                             allRequests = [];
   showPublicMode();
   showToast("Sessão encerrada.");
 });
