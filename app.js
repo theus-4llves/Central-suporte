@@ -256,14 +256,17 @@ $("request-form").addEventListener("submit", async (event) => {
       throw error;
     }
 
-    // PRIMEIRO CHAMADO: MENSAGEM NORMAL DE SUCESSO
-    showReceipt(
-      "Você entrou na fila!",
-      "✅ Seu chamado foi registrado com sucesso! Você entrou na fila de atendimento. Aguarde que um ADM irá responder em breve.",
-      ticketCode
-    );
+   // PRIMEIRO CHAMADO: BUSCAR POSIÇÃO NA FILA
+const newTicket = await findExistingTicket(phone);
 
-    $("request-form").reset();
+showReceipt(
+  "Você entrou na fila!",
+  "✅ Seu chamado foi registrado com sucesso! Você entrou na fila de atendimento. Aguarde que um ADM irá responder em breve.",
+  ticketCode,
+  newTicket ? newTicket.queue_position : null
+);
+
+$("request-form").reset();
 
   } catch (error) {
     console.error("Erro ao registrar chamado:", error);
