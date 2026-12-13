@@ -1,4 +1,3 @@
-
 <!doctype html>
 <html lang="pt-BR">
 <head>
@@ -8,6 +7,22 @@
   <title>Central de Suporte</title>
   <link rel="stylesheet" href="styles.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <style>
+    .hidden {
+      display: none !important;
+    }
+
+    #admin-login:not(.hidden) {
+      display: block !important;
+      position: relative;
+      z-index: 10;
+    }
+
+    #dashboard:not(.hidden) {
+      display: block !important;
+    }
+  </style>
 </head>
 <body>
   <header class="topbar">
@@ -18,7 +33,7 @@
         <small>ATENDIMENTO</small>
       </div>
     </div>
-    <button id="admin-open" class="ghost">Painel ADM</button>
+    <button id="admin-open" class="ghost" type="button">Painel ADM</button>
   </header>
 
   <main class="wrap">
@@ -64,7 +79,7 @@
     <section id="receipt" class="panel receipt hidden">
       <div class="receipt-icon">✓</div>
       <span class="eyebrow">SOLICITAÇÃO REGISTRADA</span>
-      <h2>Você entrou na fila!</h2>
+      <h2 id="receipt-title">Você entrou na fila!</h2>
       <p id="receipt-text">Sua solicitação foi registrada.</p>
 
       <div class="queue-number">
@@ -73,7 +88,7 @@
       </div>
 
       <p class="fine">Guarde seu protocolo. A equipe poderá entrar em contato pelo número informado.</p>
-      <button id="new-request" class="secondary">Voltar</button>
+      <button id="new-request" class="secondary" type="button">Voltar</button>
     </section>
 
     <section id="admin-login" class="panel hidden">
@@ -82,7 +97,7 @@
           <span class="step">ADM</span>
           <h2>Acesso administrativo</h2>
         </div>
-        <button class="text-btn" id="close-admin">Fechar</button>
+        <button class="text-btn" id="close-admin" type="button">Fechar</button>
       </div>
 
       <form id="login-form">
@@ -100,20 +115,16 @@
       </form>
     </section>
 
-    <!-- PAINEL ADMINISTRATIVO -->
     <section id="dashboard" class="hidden">
-
       <div class="dash-head">
         <div>
           <span class="eyebrow">ÁREA RESTRITA</span>
           <h2>Painel de moderação</h2>
         </div>
-        <button id="logout" class="ghost">Sair</button>
+        <button id="logout" class="ghost" type="button">Sair</button>
       </div>
 
-      <!-- INDICADORES -->
       <div class="stats">
-
         <article class="stat stat-info">
           <small>TOTAL DE CHAMADOS</small>
           <strong id="total-count">0</strong>
@@ -126,60 +137,46 @@
           <span>Finalizados hoje</span>
         </article>
 
-        <button class="stat stat-click waiting"
-          data-filter="waiting"
-          onclick="selectCategory('waiting')"
-          aria-pressed="false">
+        <button class="stat stat-click waiting" data-filter="waiting"
+          onclick="selectCategory('waiting')" aria-pressed="false">
           <small>AGUARDANDO</small>
           <strong id="waiting-count">0</strong>
           <span>Ver chamados →</span>
         </button>
 
-        <button class="stat stat-click active"
-          data-filter="active"
-          onclick="selectCategory('active')"
-          aria-pressed="false">
+        <button class="stat stat-click active" data-filter="active"
+          onclick="selectCategory('active')" aria-pressed="false">
           <small>EM ANDAMENTO</small>
           <strong id="active-count">0</strong>
           <span>Ver chamados →</span>
         </button>
 
-        <button class="stat stat-click done"
-          data-filter="done"
-          onclick="selectCategory('done')"
-          aria-pressed="false">
+        <button class="stat stat-click done" data-filter="done"
+          onclick="selectCategory('done')" aria-pressed="false">
           <small>CONCLUÍDOS</small>
           <strong id="done-count">0</strong>
           <span>Ver chamados →</span>
         </button>
 
-        <button class="stat stat-click cancelled"
-          data-filter="cancelled"
-          onclick="selectCategory('cancelled')"
-          aria-pressed="false">
+        <button class="stat stat-click cancelled" data-filter="cancelled"
+          onclick="selectCategory('cancelled')" aria-pressed="false">
           <small>CANCELADOS</small>
           <strong id="cancelled-count">0</strong>
           <span>Ver chamados →</span>
         </button>
-
       </div>
 
-      <!-- LISTA DA CATEGORIA -->
       <div class="list-head">
         <div>
           <h3 id="filter-title">Solicitações</h3>
-          <p id="filter-description">
-            Selecione uma categoria acima para visualizar os chamados.
-          </p>
+          <p id="filter-description">Selecione uma categoria acima para visualizar os chamados.</p>
         </div>
-
-        <button id="refresh" class="secondary">↻ Atualizar</button>
+        <button id="refresh" class="secondary" type="button">↻ Atualizar</button>
       </div>
 
       <div id="requests-list" class="requests-list">
         <p class="fine">Carregando solicitações...</p>
       </div>
-
     </section>
 
     <footer>
