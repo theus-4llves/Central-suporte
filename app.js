@@ -163,20 +163,28 @@ async function findExistingTicket(phone) {
   return data && data.length ? data[0] : null;
 }
 
+// ==========================================
+// MENSAGEM DE CHAMADO EXISTENTE
+// ==========================================
+
 function showExistingTicket(ticket) {
   const isActive = ticket.ticket_status === "active";
 
-  const message = isActive
-    ? "Seu chamado já está em atendimento pela equipe. Aguarde o retorno de um ADM."
-    : "⚠️ ATENÇÃO! Você já está na fila de atendimento. Aguarde, pois um ADM irá responder em breve. Não é necessário abrir outro chamado.";
+  if (isActive) {
+    showReceipt(
+      "Seu chamado está em andamento!",
+      "Seu chamado já está em atendimento pela equipe. Aguarde o retorno de um ADM.",
+      ticket.ticket_code
+    );
+
+    return;
+  }
 
   showReceipt(
-    isActive
-      ? "Seu chamado está em andamento!"
-      : "⚠️ ATENÇÃO! Você já está na fila!",
-    message,
+    "⚠️ ATENÇÃO! Você já está na fila!",
+    "Você já está aguardando na fila. Aguarde que algum ADM irá responder em breve. Não é necessário abrir outro chamado.",
     ticket.ticket_code,
-    isActive ? null : ticket.queue_position
+    ticket.queue_position
   );
 }
 
@@ -212,15 +220,19 @@ $("request-form").addEventListener("submit", async (event) => {
   button.textContent = "REGISTRANDO...";
 
   try {
+    // PRIMEIRO: VERIFICA SE JÁ EXISTE CHAMADO ABERTO
     const existing = await findExistingTicket(phone);
 
+    // SE JÁ EXISTIR, MOSTRA O AVISO DE DUPLICIDADE
     if (existing) {
       showExistingTicket(existing);
       return;
     }
 
+    // GERA O PROTOCOLO DO NOVO CHAMADO
     const ticketCode = generateTicketCode();
 
+    // REGISTRA O PRIMEIRO CHAMADO
     const { error } = await db
       .from("support_requests")
       .insert({
@@ -231,6 +243,7 @@ $("request-form").addEventListener("submit", async (event) => {
       });
 
     if (error) {
+      // TRATA TENTATIVA DUPLICADA SIMULTÂNEA
       if (error.code === "23505") {
         const duplicate = await findExistingTicket(phone);
 
@@ -243,17 +256,12 @@ $("request-form").addEventListener("submit", async (event) => {
       throw error;
     }
 
-    const newTicket = await findExistingTicket(phone);
-
-    if (newTicket) {
-      showExistingTicket(newTicket);
-    } else {
-      showReceipt(
-        "Você entrou na fila!",
-        "Seu chamado foi registrado. Aguarde o atendimento da equipe.",
-        ticketCode
-      );
-    }
+    // PRIMEIRO CHAMADO: MENSAGEM NORMAL DE SUCESSO
+    showReceipt(
+      "Você entrou na fila!",
+      "✅ Seu chamado foi registrado com sucesso! Você entrou na fila de atendimento. Aguarde que um ADM irá responder em breve.",
+      ticketCode
+    );
 
     $("request-form").reset();
 
@@ -715,4 +723,3 @@ async function checkSession() {
 
 showPublicMode();
 checkSession();
-      
