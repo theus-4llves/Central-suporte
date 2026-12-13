@@ -1,8 +1,8 @@
+
 // ==========================================
 // CENTRAL DE SUPORTE - TH ADM
 // ==========================================
 
-// CONEXÃO SUPABASE
 const SUPABASE_URL = "https://whypuwuefrmlvjbiztgz.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_lHzTnELE7rOHySZi275mfw_L6FPisnO";
 
@@ -10,10 +10,6 @@ const db = window.supabase.createClient(
   SUPABASE_URL,
   SUPABASE_ANON_KEY
 );
-
-// ==========================================
-// ELEMENTOS E ESTADO
-// ==========================================
 
 const $ = (id) => document.getElementById(id);
 
@@ -34,8 +30,7 @@ const categoryNames = {
 // ==========================================
 
 function setHidden(element, hidden) {
-  if (!element) return;
-  element.classList.toggle("hidden", hidden);
+  if (element) element.classList.toggle("hidden", hidden);
 }
 
 function showToast(message) {
@@ -46,9 +41,7 @@ function showToast(message) {
   setHidden(toast, false);
 
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => {
-    setHidden(toast, true);
-  }, 3500);
+  toastTimer = setTimeout(() => setHidden(toast, true), 3500);
 }
 
 function normalizePhone(value) {
@@ -81,6 +74,7 @@ function formatDate(value) {
 
 function generateTicketCode() {
   const date = new Date();
+
   const datePart = [
     date.getFullYear(),
     String(date.getMonth() + 1).padStart(2, "0"),
@@ -111,21 +105,33 @@ function showAdminMode() {
   setHidden($("request-panel"), true);
   setHidden($("receipt"), true);
   setHidden($("dashboard"), true);
-
-  // Mantém o formulário de login visível.
   setHidden($("admin-login"), false);
 }
 
-function showReceipt(title, message, protocol) {
+function showReceipt(title, message, protocol, position = null) {
   setHidden($("request-panel"), true);
   setHidden($("receipt"), false);
 
-  if ($("receipt-title")) {
-    $("receipt-title").textContent = title;
-  }
-
+  $("receipt-title").textContent = title;
   $("receipt-text").textContent = message;
   $("ticket-number").textContent = protocol || "—";
+
+  let positionElement = $("queue-position");
+
+  if (!positionElement) {
+    positionElement = document.createElement("p");
+    positionElement.id = "queue-position";
+    positionElement.className = "fine";
+    $("ticket-number").parentElement.appendChild(positionElement);
+  }
+
+  if (position !== null && position > 0) {
+    positionElement.textContent = `Sua posição na fila: ${position}º lugar`;
+    setHidden(positionElement, false);
+  } else {
+    positionElement.textContent = "";
+    setHidden(positionElement, true);
+  }
 
   $("receipt").scrollIntoView({
     behavior: "smooth",
@@ -150,11 +156,7 @@ async function findExistingTicket(phone) {
     throw error;
   }
 
-  if (!data || data.length === 0) {
-    return null;
-  }
-
-  return data[0];
+  return data && data.length ? data[0] : null;
 }
 
 function showExistingTicket(ticket) {
@@ -164,28 +166,22 @@ function showExistingTicket(ticket) {
     ? "Seu chamado já está em atendimento pela equipe."
     : "Você já está na fila de atendimento.";
 
-  if (!isActive && ticket.queue_position) {
-    message += ` Sua posição atual é ${ticket.queue_position}.`;
-  }
-
   showReceipt(
     isActive ? "Seu chamado está em andamento!" : "Você já está na fila!",
     message,
-    ticket.ticket_code
+    ticket.ticket_code,
+    isActive ? null : ticket.queue_position
   );
 }
 
 // ==========================================
-// CADASTRO DE NOVO CHAMADO
+// CADASTRO DE CHAMADO
 // ==========================================
 
 $("request-form").addEventListener("submit", async (event) => {
   event.preventDefault();
 
-  const button = $("request-form").querySelector(
-    'button[type="submit"]'
-  );
-
+  const button = $("request-form").querySelector('button[type="submit"]');
   const originalText = button.innerHTML;
 
   const phone = normalizePhone($("phone").value);
@@ -210,7 +206,7 @@ $("request-form").addEventListener("submit", async (event) => {
   button.textContent = "REGISTRANDO...";
 
   try {
-    // Primeiro verifica se já existe um chamado aberto.
+    // Verifica se já existe um chamado aberto.
     const existing = await findExistingTicket(phone);
 
     if (existing) {
@@ -220,19 +216,16 @@ $("request-form").addEventListener("submit", async (event) => {
 
     const ticketCode = generateTicketCode();
 
-    // Não usamos SELECT após o INSERT.
-    // O visitante pode cadastrar, mas não pode ler os chamados.
     const { error } = await db
       .from("support_requests")
       .insert({
         ticket_code: ticketCode,
-        phone: phone,
-        reason: reason,
+        phone,
+        reason,
         status: "waiting"
       });
 
     if (error) {
-      // Proteção caso duas solicitações sejam enviadas ao mesmo tempo.
       if (error.code === "23505") {
         const duplicate = await findExistingTicket(phone);
 
@@ -245,11 +238,19 @@ $("request-form").addEventListener("submit", async (event) => {
       throw error;
     }
 
-    showReceipt(
-      "Você entrou na fila!",
-      "Sua solicitação foi registrada com sucesso. Aguarde o contato da equipe.",
-      ticketCode
-    );
+    // Consulta novamente para descobrir a posição
+    // do chamado recém-cadastrado.
+    const newTicket = await findExistingTicket(phone);
+
+    if (newTicket) {
+      showExistingTicket(newTicket);
+    } else {
+      showReceipt(
+        "Você entrou na fila!",
+        "Seu chamado foi registrado. Aguarde o atendimento da equipe.",
+        ticketCode
+      );
+    }
 
     $("request-form").reset();
 
@@ -263,7 +264,7 @@ $("request-form").addEventListener("submit", async (event) => {
 });
 
 // ==========================================
-// BOTÕES DA ÁREA PÚBLICA
+// BOTÕES PÚBLICOS
 // ==========================================
 
 $("new-request").addEventListener("click", () => {
@@ -279,7 +280,6 @@ $("new-request").addEventListener("click", () => {
 $("admin-open").addEventListener("click", () => {
   showAdminMode();
 
-  // Garante que o formulário de acesso apareça.
   $("admin-login").classList.remove("hidden");
   $("dashboard").classList.add("hidden");
 
@@ -289,9 +289,7 @@ $("admin-open").addEventListener("click", () => {
   });
 });
 
-$("close-admin").addEventListener("click", () => {
-  showPublicMode();
-});
+$("close-admin").addEventListener("click", showPublicMode);
 
 // ==========================================
 // LOGIN ADMINISTRATIVO
@@ -300,10 +298,7 @@ $("close-admin").addEventListener("click", () => {
 $("login-form").addEventListener("submit", async (event) => {
   event.preventDefault();
 
-  const button = $("login-form").querySelector(
-    'button[type="submit"]'
-  );
-
+  const button = $("login-form").querySelector('button[type="submit"]');
   const originalText = button.innerHTML;
 
   const email = $("email").value.trim();
@@ -332,7 +327,7 @@ $("login-form").addEventListener("submit", async (event) => {
 });
 
 // ==========================================
-// VERIFICAÇÃO DE ADMINISTRADOR
+// VERIFICAR ADMINISTRADOR
 // ==========================================
 
 async function isAuthorizedAdmin(user) {
@@ -388,7 +383,6 @@ async function loadDashboard(user = null) {
 
   clearInterval(refreshTimer);
 
-  // Atualiza o painel automaticamente a cada 12 segundos.
   refreshTimer = setInterval(() => {
     loadRequests();
   }, 12000);
@@ -399,12 +393,6 @@ async function loadDashboard(user = null) {
 // ==========================================
 
 async function loadRequests() {
-  const list = $("requests-list");
-
-  if (list && allRequests.length === 0) {
-    list.innerHTML = '<p class="fine">Carregando solicitações...</p>';
-  }
-
   const { data, error } = await db
     .from("support_requests")
     .select("*")
@@ -423,7 +411,7 @@ async function loadRequests() {
 }
 
 // ==========================================
-// ATUALIZAR INDICADORES
+// INDICADORES
 // ==========================================
 
 function updateDashboardCounts() {
@@ -442,9 +430,7 @@ function updateDashboardCounts() {
   );
 
   const completedToday = allRequests.filter((request) => {
-    if (request.status !== "done" || !request.updated_at) {
-      return false;
-    }
+    if (request.status !== "done" || !request.updated_at) return false;
 
     const updated = new Date(request.updated_at);
 
@@ -455,28 +441,28 @@ function updateDashboardCounts() {
   $("today-count").textContent = completedToday;
 
   $("waiting-count").textContent =
-    allRequests.filter((r) => r.status === "waiting").length;
+    allRequests.filter(r => r.status === "waiting").length;
 
   $("active-count").textContent =
-    allRequests.filter((r) => r.status === "active").length;
+    allRequests.filter(r => r.status === "active").length;
 
   $("done-count").textContent =
-    allRequests.filter((r) => r.status === "done").length;
+    allRequests.filter(r => r.status === "done").length;
 
   $("cancelled-count").textContent =
-    allRequests.filter((r) => r.status === "cancelled").length;
+    allRequests.filter(r => r.status === "cancelled").length;
 }
 
 // ==========================================
-// FILTROS DE CATEGORIA
+// FILTROS
 // ==========================================
 
-window.selectCategory = function (category) {
+window.selectCategory = function(category) {
   if (!categoryNames[category]) return;
 
   currentFilter = category;
 
-  document.querySelectorAll("[data-filter]").forEach((button) => {
+  document.querySelectorAll("[data-filter]").forEach(button => {
     const selected = button.dataset.filter === category;
 
     button.classList.toggle("selected", selected);
@@ -491,7 +477,7 @@ window.selectCategory = function (category) {
 };
 
 // ==========================================
-// MONTAR CARTÃO DO CHAMADO
+// CARTÕES DE CHAMADOS
 // ==========================================
 
 function createRequestCard(request) {
@@ -550,9 +536,7 @@ function createRequestCard(request) {
     whatsappButton.type = "button";
     whatsappButton.textContent = "Abrir WhatsApp";
 
-    whatsappButton.addEventListener("click", () => {
-      openWhatsApp(request);
-    });
+    whatsappButton.addEventListener("click", () => openWhatsApp(request));
 
     const doneButton = document.createElement("button");
     doneButton.className = "primary";
@@ -581,7 +565,7 @@ function createRequestCard(request) {
 }
 
 // ==========================================
-// EXIBIR CHAMADOS
+// EXIBIR LISTA
 // ==========================================
 
 function renderRequests() {
@@ -591,7 +575,7 @@ function renderRequests() {
   list.innerHTML = "";
 
   const filtered = allRequests.filter(
-    (request) => request.status === currentFilter
+    request => request.status === currentFilter
   );
 
   if (filtered.length === 0) {
@@ -602,7 +586,7 @@ function renderRequests() {
     return;
   }
 
-  filtered.forEach((request) => {
+  filtered.forEach(request => {
     list.appendChild(createRequestCard(request));
   });
 }
@@ -650,7 +634,7 @@ function openWhatsApp(request) {
 }
 
 // ==========================================
-// ALTERAR STATUS DO CHAMADO
+// ALTERAR STATUS
 // ==========================================
 
 async function changeStatus(request, newStatus, openChat = false) {
@@ -658,7 +642,6 @@ async function changeStatus(request, newStatus, openChat = false) {
     return;
   }
 
-  // Abre o WhatsApp diretamente no clique do administrador.
   if (openChat) {
     openWhatsApp(request);
   }
@@ -682,9 +665,7 @@ async function changeStatus(request, newStatus, openChat = false) {
       ? "Atendimento iniciado."
       : newStatus === "done"
         ? "Chamado concluído."
-        : newStatus === "cancelled"
-          ? "Chamado cancelado."
-          : "Status atualizado."
+        : "Chamado cancelado."
   );
 
   await loadRequests();
@@ -711,7 +692,7 @@ $("logout").addEventListener("click", async () => {
 });
 
 // ==========================================
-// VERIFICAR SESSÃO AO ABRIR O SITE
+// VERIFICAR SESSÃO
 // ==========================================
 
 async function checkSession() {
@@ -731,3 +712,4 @@ async function checkSession() {
 
 showPublicMode();
 checkSession();
+    
