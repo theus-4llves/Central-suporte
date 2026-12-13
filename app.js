@@ -126,11 +126,14 @@ function showReceipt(title, message, protocol, position = null) {
     positionElement = document.createElement("p");
     positionElement.id = "queue-position";
     positionElement.className = "fine";
+
     $("ticket-number").parentElement.appendChild(positionElement);
   }
 
-  if (position !== null && position > 0) {
-    positionElement.textContent = `${position}º LUGAR`;
+  const queuePosition = Number(position);
+
+  if (Number.isFinite(queuePosition) && queuePosition > 0) {
+    positionElement.textContent = `${queuePosition}º LUGAR`;
     setHidden(positionElement, false);
   } else {
     positionElement.textContent = "";
@@ -151,7 +154,7 @@ async function findExistingTicket(phone) {
   const { data, error } = await db.rpc(
     "get_existing_ticket_by_phone",
     {
-      p_phone: phone
+      p_phone: normalizePhone(phone)
     }
   );
 
@@ -160,7 +163,14 @@ async function findExistingTicket(phone) {
     throw error;
   }
 
-  return data && data.length ? data[0] : null;
+  if (!data || data.length === 0) {
+    return null;
+  }
+
+  return {
+    ...data[0],
+    queue_position: Number(data[0].queue_position) || 0
+  };
 }
 
 // ==========================================
@@ -220,19 +230,18 @@ $("request-form").addEventListener("submit", async (event) => {
   button.textContent = "REGISTRANDO...";
 
   try {
-    // PRIMEIRO: VERIFICA SE JÁ EXISTE CHAMADO ABERTO
+    // VERIFICA SE JÁ EXISTE CHAMADO ABERTO
     const existing = await findExistingTicket(phone);
 
-    // SE JÁ EXISTIR, MOSTRA O AVISO DE DUPLICIDADE
     if (existing) {
       showExistingTicket(existing);
       return;
     }
 
-    // GERA O PROTOCOLO DO NOVO CHAMADO
+    // GERA O PROTOCOLO
     const ticketCode = generateTicketCode();
 
-    // REGISTRA O PRIMEIRO CHAMADO
+    // REGISTRA O CHAMADO
     const { error } = await db
       .from("support_requests")
       .insert({
@@ -243,7 +252,7 @@ $("request-form").addEventListener("submit", async (event) => {
       });
 
     if (error) {
-      // TRATA TENTATIVA DUPLICADA SIMULTÂNEA
+      // TRATA TENTATIVA DUPLICADA
       if (error.code === "23505") {
         const duplicate = await findExistingTicket(phone);
 
@@ -256,17 +265,31 @@ $("request-form").addEventListener("submit", async (event) => {
       throw error;
     }
 
-   // PRIMEIRO CHAMADO: BUSCAR POSIÇÃO NA FILA
-const newTicket = await findExistingTicket(phone);
+    // CONSULTA A POSIÇÃO DO CHAMADO RECÉM-CRIADO
+    let newPosition = 0;
 
-showReceipt(
-  "Você entrou na fila!",
-  "✅ Seu chamado foi registrado com sucesso! Você entrou na fila de atendimento. Aguarde que um ADM irá responder em breve.",
-  ticketCode,
-  newTicket ? newTicket.queue_position : null
-);
+    try {
+      const newTicket = await findExistingTicket(phone);
 
-$("request-form").reset();
+      if (newTicket) {
+        newPosition = Number(newTicket.queue_position) || 0;
+      }
+    } catch (lookupError) {
+      console.error(
+        "Chamado registrado, mas não foi possível consultar a posição:",
+        lookupError
+      );
+    }
+
+    // MOSTRA O COMPROVANTE COM A POSIÇÃO
+    showReceipt(
+      "Você entrou na fila!",
+      "✅ Seu chamado foi registrado com sucesso! Você entrou na fila de atendimento. Aguarde que um ADM irá responder em breve.",
+      ticketCode,
+      newPosition
+    );
+
+    $("request-form").reset();
 
   } catch (error) {
     console.error("Erro ao registrar chamado:", error);
