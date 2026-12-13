@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="pt-BR">
 <head>
@@ -7,19 +8,10 @@
   <title>Central de Suporte</title>
   <link rel="stylesheet" href="styles.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <style>
-    .hidden {
-      display: none !important;
-    }
-
-    #admin-login:not(.hidden) {
-      display: block !important;
-      position: relative;
-      z-index: 10;
-    }
-
-    #dashboard:not(.hidden) {
+    .hidden { display: none !important; }
+    #admin-login:not(.hidden), #dashboard:not(.hidden) {
       display: block !important;
     }
   </style>
@@ -40,7 +32,7 @@
     <section class="hero">
       <span class="eyebrow">CANAL OFICIAL DE ATENDIMENTO</span>
       <h1>Como podemos<br><em>ajudar você?</em></h1>
-      <p>Preencha seus dados para entrar na fila. Nossa equipe atenderá por ordem de chegada, conforme disponibilidade.</p>
+      <p>Preencha seus dados para solicitar atendimento. Nossa equipe atenderá após a confirmação do pagamento.</p>
     </section>
 
     <section class="panel" id="request-panel">
@@ -69,17 +61,64 @@
         </label>
 
         <button class="primary" type="submit">
-          ENTRAR NA FILA <span>→</span>
+          CONTINUAR PARA PAGAMENTO <span>→</span>
         </button>
 
-        <p class="fine">Não envie senhas, códigos de verificação ou informações bancárias.</p>
+        <p class="fine">Taxa de atendimento: R$ 2,00. Não envie senhas, códigos de verificação ou informações bancárias.</p>
       </form>
+    </section>
+
+    <section id="payment-panel" class="panel hidden">
+      <div class="section-heading">
+        <div>
+          <span class="step">02</span>
+          <h2>Pagamento via Pix</h2>
+        </div>
+        <span class="payment-value">R$ 2,00</span>
+      </div>
+
+      <p class="payment-description">
+        Faça o Pix no valor exato de R$ 2,00. Depois, envie o comprovante para análise do ADM.
+      </p>
+
+      <div class="pix-card">
+        <strong>QR CODE PIX</strong>
+        <div id="pix-qrcode"></div>
+        <small>Abra o aplicativo do seu banco e escaneie o código.</small>
+      </div>
+
+      <label>Chave Pix</label>
+      <div class="pix-key-row">
+        <input id="pix-key" readonly value="0a8a193a-a7b6-4179-8ac5-42f5bf43fce4">
+        <button id="copy-pix" class="secondary" type="button">Copiar</button>
+      </div>
+
+      <p class="fine">Titular: Matheus Henrique da Costa Alves · Ananindeua – PA</p>
+
+      <div class="payment-divider"></div>
+
+      <h3>Enviar comprovante</h3>
+      <p class="fine">Envie uma imagem ou PDF do comprovante. Limite de 5 MB.</p>
+
+      <form id="payment-form">
+        <label for="payment-proof">Comprovante do Pix</label>
+        <input id="payment-proof" type="file"
+          accept="image/jpeg,image/png,image/webp,application/pdf" required>
+
+        <button class="primary" type="submit">
+          ENVIAR COMPROVANTE <span>→</span>
+        </button>
+      </form>
+
+      <button id="back-to-request" class="secondary back-payment" type="button">
+        Voltar e corrigir dados
+      </button>
     </section>
 
     <section id="receipt" class="panel receipt hidden">
       <div class="receipt-icon">✓</div>
-      <span class="eyebrow">SOLICITAÇÃO REGISTRADA</span>
-      <h2 id="receipt-title">Você entrou na fila!</h2>
+      <span class="eyebrow">CENTRAL DE SUPORTE</span>
+      <h2 id="receipt-title">Solicitação registrada!</h2>
       <p id="receipt-text">Sua solicitação foi registrada.</p>
 
       <div class="queue-number">
@@ -107,10 +146,7 @@
         <label for="password">Senha</label>
         <input id="password" type="password" autocomplete="current-password" required>
 
-        <button class="primary" type="submit">
-          ENTRAR NO PAINEL <span>→</span>
-        </button>
-
+        <button class="primary" type="submit">ENTRAR NO PAINEL <span>→</span></button>
         <p class="fine">Acesso restrito a contas autorizadas pelo proprietário.</p>
       </form>
     </section>
@@ -137,29 +173,36 @@
           <span>Finalizados hoje</span>
         </article>
 
+        <button class="stat stat-click payment-pending-stat"
+          data-filter="payment_pending" onclick="selectCategory('payment_pending')">
+          <small>AGUARDANDO PIX</small>
+          <strong id="payment-pending-count">0</strong>
+          <span>Conferir pagamentos →</span>
+        </button>
+
         <button class="stat stat-click waiting" data-filter="waiting"
-          onclick="selectCategory('waiting')" aria-pressed="false">
+          onclick="selectCategory('waiting')">
           <small>AGUARDANDO</small>
           <strong id="waiting-count">0</strong>
           <span>Ver chamados →</span>
         </button>
 
         <button class="stat stat-click active" data-filter="active"
-          onclick="selectCategory('active')" aria-pressed="false">
+          onclick="selectCategory('active')">
           <small>EM ANDAMENTO</small>
           <strong id="active-count">0</strong>
           <span>Ver chamados →</span>
         </button>
 
         <button class="stat stat-click done" data-filter="done"
-          onclick="selectCategory('done')" aria-pressed="false">
+          onclick="selectCategory('done')">
           <small>CONCLUÍDOS</small>
           <strong id="done-count">0</strong>
           <span>Ver chamados →</span>
         </button>
 
         <button class="stat stat-click cancelled" data-filter="cancelled"
-          onclick="selectCategory('cancelled')" aria-pressed="false">
+          onclick="selectCategory('cancelled')">
           <small>CANCELADOS</small>
           <strong id="cancelled-count">0</strong>
           <span>Ver chamados →</span>
@@ -169,7 +212,7 @@
       <div class="list-head">
         <div>
           <h3 id="filter-title">Solicitações</h3>
-          <p id="filter-description">Selecione uma categoria acima para visualizar os chamados.</p>
+          <p id="filter-description">Selecione uma categoria acima.</p>
         </div>
         <button id="refresh" class="secondary" type="button">↻ Atualizar</button>
       </div>
@@ -181,14 +224,13 @@
 
     <footer>
       <div>Central de Suporte · Atendimento e organização da fila</div>
-      <div style="margin-top: 10px; font-size: 12px; opacity: .75;">
-        © 2026 · Criado por <strong style="color: #A78BFA;">TH ADM 🦖</strong>
+      <div style="margin-top:10px;font-size:12px;opacity:.75">
+        © 2026 · Criado por <strong style="color:#A78BFA">TH ADM 🦖</strong>
       </div>
     </footer>
   </main>
 
   <div id="toast" role="status" class="toast hidden"></div>
-
   <script src="app.js"></script>
 </body>
 </html>
