@@ -20,6 +20,10 @@ const $ = (id) => document.getElementById(id);
 let refreshTimer = null;
 let selectedStatus = null;
 
+// CONTROLE DA FILA
+let queueTimer = null;
+let currentTicketCode = null;
+
 // ==========================================
 // FUNÇÕES GERAIS
 // ==========================================
@@ -63,6 +67,118 @@ function localDateKey(date) {
   const day = String(d.getDate()).padStart(2, "0");
 
   return `${year}-${month}-${day}`;
+}
+
+// ==========================================
+// ACOMPANHAMENTO DA FILA
+// ==========================================
+
+function createQueueElement() {
+  let element = $("queue-position");
+
+  if (element) return element;
+
+  const receiptText = $("receipt-text");
+
+  if (!receiptText) return null;
+
+  element = document.createElement("div");
+  element.id = "queue-position";
+
+  element.style.marginTop = "18px";
+  element.style.padding = "16px";
+  element.style.borderRadius = "12px";
+  element.style.background = "rgba(255,255,255,0.06)";
+  element.style.textAlign = "center";
+  element.style.lineHeight = "1.6";
+
+  receiptText.insertAdjacentElement("afterend", element);
+
+  return element;
+}
+
+async function updateQueuePosition() {
+  if (!db || !currentTicketCode) return;
+
+  const element = createQueueElement();
+
+  if (!element) return;
+
+  const { data, error } = await db.rpc("get_queue_position", {
+    p_ticket_code: currentTicketCode
+  });
+
+  if (error) {
+    console.error("Erro ao consultar posição na fila:", error);
+    element.textContent =
+      "Não foi possível atualizar sua posição. Tente novamente em instantes.";
+    return;
+  }
+
+  const position = Number(data);
+
+  if (position > 0) {
+    const peopleAhead = position - 1;
+
+    element.innerHTML = `
+      <strong style="display:block;font-size:17px;">
+        📋 Sua posição na fila
+      </strong>
+
+      <strong style="display:block;font-size:38px;margin:8px 0;">
+        ${position}º
+      </strong>
+
+      <span>
+        ${
+          peopleAhead === 0
+            ? "Você é o próximo da fila!"
+            : `Existem ${peopleAhead} ${
+                peopleAhead === 1
+                  ? "pessoa à sua frente"
+                  : "pessoas à sua frente"
+              }.`
+        }
+      </span>
+
+      <p style="font-size:12px;margin-top:10px;opacity:0.75;">
+        Sua posição é atualizada automaticamente.
+      </p>
+    `;
+  } else {
+    element.innerHTML = `
+      <strong>📋 Atualização da fila</strong>
+      <p>Seu chamado não está mais aguardando na fila.</p>
+      <p style="font-size:12px;opacity:0.75;">
+        Consulte seu WhatsApp para acompanhar o atendimento.
+      </p>
+    `;
+
+    stopQueueUpdates();
+  }
+}
+
+function startQueueUpdates(ticketCode) {
+  currentTicketCode = ticketCode;
+
+  if (queueTimer) {
+    clearInterval(queueTimer);
+  }
+
+  updateQueuePosition();
+
+  queueTimer = setInterval(() => {
+    updateQueuePosition();
+  }, 10000);
+}
+
+function stopQueueUpdates() {
+  if (queueTimer) {
+    clearInterval(queueTimer);
+    queueTimer = null;
+  }
+
+  currentTicketCode = null;
 }
 
 // ==========================================
@@ -142,6 +258,9 @@ $("request-form").addEventListener("submit", async (e) => {
 
     $("request-form").reset();
 
+    // INICIAR ACOMPANHAMENTO DA POSIÇÃO
+    startQueueUpdates(ticketCode);
+
     window.scrollTo({
       top: 0,
       behavior: "smooth"
@@ -162,6 +281,8 @@ $("request-form").addEventListener("submit", async (e) => {
 // ==========================================
 
 $("new-request").addEventListener("click", () => {
+  stopQueueUpdates();
+
   hide("receipt");
   show("request-panel");
 });
@@ -585,4 +706,4 @@ window.changeStatus = async (id, status) => {
     await loadDashboard();
   }
 })();
-      
+    
