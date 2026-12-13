@@ -812,4 +812,192 @@ function createRequestCard(request) {
 
   if (request.payment_status === "pending") {
     const proofButton = document.createElement("button");
-    proofButton.cla
+    
+proofButton.textContent = "VER COMPROVANTE";
+proofButton.addEventListener("click", () => openPaymentProof(request));
+actions.appendChild(proofButton);
+
+const approveButton = document.createElement("button");
+approveButton.textContent = "APROVAR PAGAMENTO";
+approveButton.className = "primary";
+approveButton.addEventListener("click", () => reviewPayment(request, "approved"));
+actions.appendChild(approveButton);
+
+const rejectButton = document.createElement("button");
+rejectButton.textContent = "REJEITAR PAGAMENTO";
+rejectButton.className = "danger";
+rejectButton.addEventListener("click", () => reviewPayment(request, "rejected"));
+actions.appendChild(rejectButton);
+
+} else {
+  if (request.status === "waiting") {
+    const startButton = document.createElement("button");
+    startButton.textContent = "INICIAR ATENDIMENTO";
+    startButton.className = "primary";
+
+    startButton.addEventListener("click", async () => {
+      const { error } = await db
+        .from("support_requests")
+        .update({
+          status: "active",
+          updated_at: new Date().toISOString()
+        })
+        .eq("id", request.id);
+
+      if (error) {
+        showToast("Não foi possível iniciar o atendimento.");
+        return;
+      }
+
+      const phone = normalizePhone(request.phone);
+      window.open(`https://wa.me/${phone}`, "_blank");
+
+      await loadRequests();
+    });
+
+    actions.appendChild(startButton);
+  }
+
+  if (request.status === "active") {
+    const doneButton = document.createElement("button");
+    doneButton.textContent = "FINALIZAR CHAMADO";
+    doneButton.className = "primary";
+
+    doneButton.addEventListener("click", async () => {
+      const { error } = await db
+        .from("support_requests")
+        .update({
+          status: "done",
+          updated_at: new Date().toISOString()
+        })
+        .eq("id", request.id);
+
+      if (error) {
+        showToast("Não foi possível finalizar o chamado.");
+        return;
+      }
+
+      showToast("Chamado finalizado!");
+      await loadRequests();
+    });
+
+    actions.appendChild(doneButton);
+
+    const whatsappButton = document.createElement("button");
+    whatsappButton.textContent = "ABRIR WHATSAPP";
+    whatsappButton.addEventListener("click", () => {
+      window.open(
+        `https://wa.me/${normalizePhone(request.phone)}`,
+        "_blank"
+      );
+    });
+
+    actions.appendChild(whatsappButton);
+  }
+}
+
+card.append(header, phone, reason, date, actions);
+
+return card;
+}
+
+// ==========================================
+// EXIBIR CHAMADOS
+// ==========================================
+
+function renderRequests() {
+  const container = $("requests-list");
+  if (!container) return;
+
+  container.innerHTML = "";
+
+  let filtered = allRequests.filter(request => {
+    if (currentFilter === "payment_pending") {
+      return request.payment_status === "pending";
+    }
+
+    if (currentFilter === "waiting") {
+      return request.status === "waiting" &&
+        request.payment_status === "approved";
+    }
+
+    if (currentFilter === "active") {
+      return request.status === "active";
+    }
+
+    if (currentFilter === "done") {
+      return request.status === "done";
+    }
+
+    if (currentFilter === "cancelled") {
+      return request.status === "cancelled";
+    }
+
+    return false;
+  });
+
+  if (filtered.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "empty-message";
+    empty.textContent = "Nenhum chamado nesta categoria.";
+    container.appendChild(empty);
+    return;
+  }
+
+  filtered.forEach(request => {
+    container.appendChild(createRequestCard(request));
+  });
+}
+
+// ==========================================
+// ATUALIZAR PAINEL
+// ==========================================
+
+$("refresh").addEventListener("click", async () => {
+  await loadRequests();
+  showToast("Painel atualizado!");
+});
+
+// ==========================================
+// SAIR DO PAINEL
+// ==========================================
+
+$("logout").addEventListener("click", async () => {
+  clearInterval(refreshTimer);
+
+  const { error } = await db.auth.signOut();
+
+  if (error) {
+    showToast("Não foi possível sair da conta.");
+    return;
+  }
+
+  allRequests = [];
+  showPublicMode();
+  showToast("Sessão encerrada.");
+});
+
+// ==========================================
+// INICIALIZAÇÃO
+// ==========================================
+
+async function initializeApp() {
+  if ($("pix-key")) {
+    $("pix-key").value = PIX_KEY;
+  }
+
+  try {
+    const { data } = await db.auth.getSession();
+
+    if (data.session) {
+      await loadDashboard(data.session.user);
+    } else {
+      showPublicMode();
+    }
+  } catch (error) {
+    console.error("Erro ao iniciar:", error);
+    showPublicMode();
+  }
+}
+
+document.addEventListener("DOMContentLoaded", initializeApp);
